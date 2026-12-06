@@ -6,7 +6,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 def get_paths() -> Path:
-    parser = argparse.ArgumentParser(description="Enter paths for train and test directories")
+    parser = argparse.ArgumentParser(description="Enter paths for train directories")
     parser.add_argument(
         "--train-dir",
         type=Path,
@@ -21,3 +21,8 @@ if IS_KAGGLE:
     TRAIN = Path("/kaggle/input/competitions/uw-madison-gi-tract-image-segmentation/train")
 else:
     TRAIN = get_paths()
+
+ENCODER_NAME = "efficientnet-b0"
+IN_CHANNELS = 5
+OUT_CHANNELS = 3
+CONVDIMS = 2
