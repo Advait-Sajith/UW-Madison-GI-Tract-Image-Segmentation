@@ -29,7 +29,7 @@ def get_folds(
     k: int = 5,
     random_state: int = 42
 ) -> pd.DataFrame:
-    df = pd.read_csv(config.TRAIN/"train.csv")
+    df = pd.read_csv(config.DATA_DIR/"train.csv")
     df = df.pivot(
         index = "id",
         columns = "class",
