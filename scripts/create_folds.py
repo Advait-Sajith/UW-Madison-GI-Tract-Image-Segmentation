@@ -26,7 +26,6 @@ def attach_file_metadata(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def get_folds(
-    df: pd.DataFrame,
     k: int = 5,
     random_state: int = 42
 ) -> pd.DataFrame:
