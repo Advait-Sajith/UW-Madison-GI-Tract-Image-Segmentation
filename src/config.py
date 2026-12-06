@@ -22,6 +22,7 @@ if IS_KAGGLE:
 else:
     TRAIN = get_paths()
 
+DATA_DIR = TRAIN.parent
 ENCODER_NAME = "efficientnet-b0"
 IN_CHANNELS = 5
 OUT_CHANNELS = 3
