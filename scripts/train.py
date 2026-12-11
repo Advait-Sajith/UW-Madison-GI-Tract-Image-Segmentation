@@ -1,0 +1,88 @@
+import torch
+import torch.nn as nn
+import pandas as pd
+import wandb
+import os
+
+from tqdm.notebook import tqdm
+from torch.amp.grad_scaler import GradScaler
+
+from src import metrics, config, engine, dataset
+from src.model import build_model
+
+def login_wandb() -> None:
+    if config.IS_KAGGLE:
+        from kaggle_secrets import UserSecretsClient # type: ignore[import-not-found]
+        os.environ["WANDB_API_KEY"] = UserSecretsClient().get_secret("WANDB_API_KEY")
+    wandb.login()
+
+
+def initialise(
+        model: nn.Module
+) -> tuple[nn.Module, torch.optim.Optimizer, torch.optim.lr_scheduler.LRScheduler, GradScaler]:
+    loss_fn = metrics.get_loss_fn()
+    optimiser = torch.optim.AdamW(
+        model.parameters(),
+        lr=config.LR,             
+        weight_decay=config.WEIGHT_DECAY,   
+    )
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+        optimiser,
+        T_max=config.EPOCHS, 
+        eta_min=config.ETA_MIN,        
+    )
+    scaler = GradScaler(
+        device=config.DEVICE.type,
+        enabled=(config.DEVICE.type == "cuda"),
+    )
+    return loss_fn, optimiser, scheduler, scaler
+
+
+def main() -> None:
+    login_wandb()
+    df = pd.read_csv(config.TRAIN_FOLDS)
+    for fold in range(config.FOLDS):
+        ckpt_path = config.CHECKPOINT_PATH / f"best_fold_{fold}.pth"
+        best_score = 0.0
+        run = wandb.init(
+            project="uw-madison-gi-tract",
+            name=f"fold-{fold}-{config.BACKBONE}",
+            group="baseline",
+            job_type="train",
+            config={
+                "fold": fold,
+                "backbone": config.BACKBONE,
+                "epochs": config.EPOCHS,
+                "batch_size": config.BATCH_SIZE,
+                "lr": config.LR,
+                "weight_decay": config.WEIGHT_DECAY,
+                "eta_min": config.ETA_MIN,
+                "img_size": f"HEIGHTxWIDTH : {config.IMG_HEIGHT}x{config.IMG_WIDTH}",
+            },
+        )
+        try:
+            model = build_model()
+            loss_fn, optimiser, scheduler, scaler = initialise(model)
+            train_loader, val_loader = dataset.get_dataloaders(df, fold)
+            for epoch in tqdm(range(config.EPOCHS), desc="EPOCHS", leave=False):
+                train_loss = engine.train_one_epoch(model, train_loader, optimiser, loss_fn, scaler)
+                comp_score, val_loss  = engine.val_one_epoch(model, val_loader, loss_fn)
+                wandb.log(
+                    {
+                    "epoch": epoch + 1,
+                    "train_loss": train_loss,
+                    "val_loss": val_loss,
+                    "comp_score": comp_score,
+                    "lr": scheduler.get_last_lr()[0],
+                    }
+                ) 
+                scheduler.step()
+                if comp_score > best_score:
+                    best_score = comp_score
+                    torch.save(model.state_dict(), ckpt_path)
+                    print(f"Epoch {epoch + 1}: New best score {best_score:.4f} -> saved {ckpt_path.name}")
+            if run is not None:
+                run.summary["best_comp_score"] = best_score
+        finally:
+            wandb.finish()
+
