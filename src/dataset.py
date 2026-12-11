@@ -1,1 +1,124 @@
+import numpy as np
+import torch
+import random
+import pandas as pd
+import cv2
+
+from torch.utils.data import Dataset
+from pathlib import Path
+from typing import Callable
+from torch.utils.data import DataLoader
+
+from src import config
+from src import transforms
+
+def seed_worker(worker_id: int) -> None:
+    worker_seed = torch.initial_seed() % 2**32
+    np.random.seed(worker_seed)
+    random.seed(worker_seed)
+
+
+def decode_rle(
+        rle: str,
+        height: int,
+        width: int
+) -> np.ndarray:
+    mask = np.zeros(height*width, dtype=np.uint8)
+    if not rle:
+        return mask.reshape((height,width))
+    parts = np.asarray(rle.split(), dtype=np.int64)
+    starts = parts[::2] - 1
+    lengths = parts[1::2]
+    for start, length in zip(starts, lengths):
+        mask[start: start+length] = 1
+    return mask.reshape((height,width))
+
+class UWDataset(Dataset):
+    def __init__(
+            self,
+            df: pd.DataFrame,
+            image_dir: Path,
+            transforms: Callable | None = None
+    ) -> None:
+        self.df = df.reset_index(drop=True)
+        self.image_dir = Path(image_dir)
+        self.transforms = transforms
+
+        # Holds starting and ending idx of a particular case and day
+        self.scan_bounds: dict[tuple[str, str], tuple[int, int]] = {}
+        self.df = df.sort_values(["case", "day", "slice_num"]).reset_index(drop=True)
+        for (case, day), group in self.df.groupby(["case","day"], sort=False):
+            self.scan_bounds[str(case), str(day)] = (int(group.index[0]), int(group.index[-1]))
+
+    def __len__(self) -> int:
+        return len(self.df)
+
+    def load25d(self, idx: int) -> np.ndarray:
+        half = config.IN_CHANNELS // 2
+        slices: list[np.ndarray] = []
+        current_row = self.df.iloc[idx]
+        start_idx, end_idx = self.scan_bounds[current_row["case"], current_row["day"]]
+        for offset in range(-half, half + 1):
+            # Repeats idx if row is beyond current batch 
+            neighbour_idx = min(max(idx + offset, start_idx), end_idx)
+
+            row = self.df.iloc[neighbour_idx]
+            img_path = self.image_dir / str(row["rel_path"])
+            img = cv2.imread(img_path, cv2.IMREAD_UNCHANGED)
+
+            if img is None:
+                raise FileNotFoundError(f"img path {img_path} doesnt exist")
+            slices.append(img.astype(np.float32))
+        return np.stack(slices, axis=0)
+            
+
+
+
+    def __getitem__(self, idx: int) -> tuple[torch.Tensor, torch.Tensor]:
+        row = self.df.iloc[idx]
+        img_path = self.image_dir / row["rel_path"]
+        img = cv2.imread(str(img_path), cv2.IMREAD_UNCHANGED)
+        if img is None: raise FileNotFoundError(f"img not found with path {img_path}")
+        img = np.expand_dims(img.astype(np.float32), axis=0)
+        large_bowel_rle = row["large_bowel"]
+        small_bowel_rle = row["small_bowel"]
+        stomach_rle = row["stomach"]
+        height = int(row["height"])
+        width = int(row["width"])
+
+        large_bowel_mask = decode_rle(str(large_bowel_rle), height, width)
+        small_bowel_mask = decode_rle(str(small_bowel_rle), height, width)
+        stomach_mask = decode_rle(str(stomach_rle), height, width)
+        mask = np.stack([large_bowel_mask, small_bowel_mask, stomach_mask], axis=0).astype(np.float32)
+        data = {"images": img, "masks": mask}
+        if self.transforms is not None: 
+            data = self.transforms(data)
+        return torch.as_tensor(data["images"]), torch.as_tensor(data["masks"])
+
+
+def get_dataloaders(
+        df: pd.DataFrame,
+        fold: int
+) -> tuple[DataLoader, DataLoader]:
+    train_df = df[df["fold"] != fold]
+    val_df = df[df["fold"] == fold]
+    train_dataset = UWDataset(train_df, config.TRAIN, transforms=transforms.get_base_transforms())
+    val_dataset = UWDataset(val_df, config.TRAIN, transforms=transforms.get_base_transforms())
+    train_loader = DataLoader(
+        dataset=train_dataset,
+        batch_size=config.BATCH_SIZE,
+        shuffle=True,
+        num_workers=config.NUM_WORKERS,
+        pin_memory=True,
+        drop_last=True
+    )
+    val_loader = DataLoader(
+        dataset=val_dataset,
+        batch_size=config.BATCH_SIZE,
+        shuffle=False,
+        num_workers=config.NUM_WORKERS,
+        pin_memory=True,
+        drop_last=False
+    )
+    return train_loader, val_loader
 
