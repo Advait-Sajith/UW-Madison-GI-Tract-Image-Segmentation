@@ -3,8 +3,10 @@ from monai.transforms.intensity.dictionary import ScaleIntensityRanged
 from monai.transforms.spatial.dictionary import Resized
 from monai.transforms.utility.dictionary import ToTensord
 
+from src import config
+
 def get_base_transforms(
-    img_size: tuple[int, int] = (320, 384),
+    img_size: tuple[int, int] = (config.IMG_HEIGHT, config.IMG_WIDTH),
     clip_min: float = 0.0,
     clip_max: float = 7733.0,
     include_mask: bool = True,
