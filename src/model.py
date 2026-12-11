@@ -8,7 +8,7 @@ def build_model(pretrained: bool = True) -> nn.Module:
     return FlexibleUNet(
         in_channels=config.IN_CHANNELS,
         out_channels=config.OUT_CHANNELS,
-        backbone=config.ENCODER_NAME,
+        backbone=config.BACKBONE,
         pretrained=pretrained,
         spatial_dims=config.CONVDIMS,
     )
