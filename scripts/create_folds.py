@@ -51,13 +51,3 @@ def get_folds(
     ):
         df.loc[val_idx, "fold"] = fold
     return df
-
-
-
-
-
-    
-
-
-
-
