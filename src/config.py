@@ -42,7 +42,7 @@ if IS_KAGGLE:
     TRAIN_FOLDS = Path("/kaggle/input/datasets/advaitsajith1/uw-madison-train-folds/train_folds.csv")
     CHECKPOINT_PATH = Path("/kaggle/working/")
 else:
-    TRAIN, TRAIN_FOLDS = get_paths() 
+    TRAIN, TRAIN_FOLDS, CHECKPOINT_PATH = get_paths() 
 wandb.login()
 
 DATA_DIR = TRAIN.parent
