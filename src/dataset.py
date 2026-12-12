@@ -35,23 +35,21 @@ def decode_rle(
 
 class UWDataset(Dataset):
     def __init__(
-            self,
-            df: pd.DataFrame,
-            image_dir: Path,
-            transforms: Callable | None = None
+    self,
+    df: pd.DataFrame,
+    image_dir: Path,
+    transforms: Callable | None = None,
     ) -> None:
-        self.df = df.reset_index(drop=True)
-        self.image_dir = Path(image_dir)
-        self.transforms = transforms
-
-        self.df = df.copy()
+        self.df = df.sort_values(["case", "day", "slice_num"]).reset_index(drop=True)
         for col in ["large_bowel", "small_bowel", "stomach"]:
             self.df[col] = self.df[col].fillna("")
 
+        self.image_dir = Path(image_dir)
+        self.transforms = transforms
+
         # Holds starting and ending idx of a particular case and day
         self.scan_bounds: dict[tuple[str, str], tuple[int, int]] = {}
-        self.df = df.sort_values(["case", "day", "slice_num"]).reset_index(drop=True)
-        for (case, day), group in self.df.groupby(["case","day"], sort=False):
+        for (case, day), group in self.df.groupby(["case", "day"], sort=False):
             self.scan_bounds[str(case), str(day)] = (int(group.index[0]), int(group.index[-1]))
 
     def __len__(self) -> int:
