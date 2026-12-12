@@ -79,7 +79,7 @@ class UWDataset(Dataset):
     def __getitem__(self, idx: int) -> dict[str, torch.Tensor]:
         row = self.df.iloc[idx]
         img_stack = self.load25d(idx)
-        img_path = self.image_dir / row["rel_path"]
+        # img_path = self.image_dir / row["rel_path"]
 
         # img = cv2.imread(str(img_path), cv2.IMREAD_UNCHANGED)
         # if img is None: raise FileNotFoundError(f"img not found with path {img_path}")
@@ -116,6 +116,8 @@ def get_dataloaders(
         batch_size=config.BATCH_SIZE,
         shuffle=True,
         num_workers=config.NUM_WORKERS,
+        persistent_workers=True,
+        prefetch_factor=2,
         pin_memory=True,
         drop_last=True
     )
@@ -124,6 +126,8 @@ def get_dataloaders(
         batch_size=config.BATCH_SIZE,
         shuffle=False,
         num_workers=config.NUM_WORKERS,
+        persistent_workers=True,
+        prefetch_factor=2,
         pin_memory=True,
         drop_last=False
     )
