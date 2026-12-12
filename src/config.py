@@ -43,7 +43,7 @@ if IS_KAGGLE:
     CHECKPOINT_PATH = Path("/kaggle/working/")
 else:
     TRAIN, TRAIN_FOLDS, CHECKPOINT_PATH = get_paths() 
-wandb.login()
+
 
 DATA_DIR = TRAIN.parent
 IMG_HEIGHT = 320
