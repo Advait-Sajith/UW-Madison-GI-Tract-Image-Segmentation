@@ -76,7 +76,7 @@ class UWDataset(Dataset):
 
 
 
-    def __getitem__(self, idx: int) -> tuple[torch.Tensor, torch.Tensor]:
+    def __getitem__(self, idx: int) -> dict[str, torch.Tensor]:
         row = self.df.iloc[idx]
         img_path = self.image_dir / row["rel_path"]
         img = cv2.imread(str(img_path), cv2.IMREAD_UNCHANGED)
@@ -95,7 +95,10 @@ class UWDataset(Dataset):
         data = {"images": img, "masks": mask}
         if self.transforms is not None: 
             data = self.transforms(data)
-        return torch.as_tensor(data["images"]), torch.as_tensor(data["masks"])
+        return {
+            "images": torch.as_tensor(data["images"]),
+            "masks": torch.as_tensor(data["masks"]),
+        }
 
 
 def get_dataloaders(
