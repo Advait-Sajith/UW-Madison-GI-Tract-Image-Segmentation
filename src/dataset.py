@@ -78,10 +78,12 @@ class UWDataset(Dataset):
 
     def __getitem__(self, idx: int) -> dict[str, torch.Tensor]:
         row = self.df.iloc[idx]
+        img_stack = self.load25d(idx)
         img_path = self.image_dir / row["rel_path"]
-        img = cv2.imread(str(img_path), cv2.IMREAD_UNCHANGED)
-        if img is None: raise FileNotFoundError(f"img not found with path {img_path}")
-        img = np.expand_dims(img.astype(np.float32), axis=0)
+
+        # img = cv2.imread(str(img_path), cv2.IMREAD_UNCHANGED)
+        # if img is None: raise FileNotFoundError(f"img not found with path {img_path}")
+        # img = np.expand_dims(img.astype(np.float32), axis=0)
         large_bowel_rle = row["large_bowel"]
         small_bowel_rle = row["small_bowel"]
         stomach_rle = row["stomach"]
@@ -92,7 +94,7 @@ class UWDataset(Dataset):
         small_bowel_mask = decode_rle(str(small_bowel_rle), height, width)
         stomach_mask = decode_rle(str(stomach_rle), height, width)
         mask = np.stack([large_bowel_mask, small_bowel_mask, stomach_mask], axis=0).astype(np.float32)
-        data = {"images": img, "masks": mask}
+        data = {"images": img_stack, "masks": mask}
         if self.transforms is not None: 
             data = self.transforms(data)
         return {
