@@ -86,3 +86,6 @@ def main() -> None:
         finally:
             wandb.finish()
 
+if __name__ == "__main__":
+    main()
+
