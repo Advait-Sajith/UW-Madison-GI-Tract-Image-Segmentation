@@ -20,7 +20,7 @@ def train_one_epoch(
         loss_fn: nn.Module,
         scaler: GradScaler
 ) -> float:
-    model.train()
+    model.train().to(config.DEVICE)
     total_loss = 0.0
     for data in tqdm(train_loader, leave=False):
         optimiser.zero_grad(set_to_none=True)
@@ -40,7 +40,7 @@ def val_one_epoch(
         val_loader: DataLoader,
         loss_fn: nn.Module
 ) -> tuple[float, float]:
-    model.eval()
+    model.eval().to(config.DEVICE)
     total_loss = 0.0
     val_dataset = cast(UWDataset, val_loader.dataset)
     scan_bounds = val_dataset.scan_bounds
