@@ -36,7 +36,7 @@ def get_paths() -> tuple[Path, Path, Path]:
     return args.train_dir, args.train_folds_dir, args.checkpoint_dir
 
 
-IS_KAGGLE = "KAGGLE_KERNEL_RUN_TYPE" in os.environ
+IS_KAGGLE = Path("/kaggle/working").exists()
 if IS_KAGGLE:
     TRAIN = Path("/kaggle/input/competitions/uw-madison-gi-tract-image-segmentation/train")
     TRAIN_FOLDS = Path("/kaggle/input/datasets/advaitsajith1/uw-madison-train-folds/train_folds.csv")
