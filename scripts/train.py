@@ -13,8 +13,10 @@ from src.model import build_model
 def login_wandb() -> None:
     if config.IS_KAGGLE:
         from kaggle_secrets import UserSecretsClient # type: ignore[import-not-found]
-        os.environ["WANDB_API_KEY"] = UserSecretsClient().get_secret("WANDB_API_KEY")
-    wandb.login()
+        api_key = UserSecretsClient().get_secret("WANDB_API_KEY")
+        wandb.login(key=api_key)
+    else:
+        wandb.login()
 
 
 def initialise(
