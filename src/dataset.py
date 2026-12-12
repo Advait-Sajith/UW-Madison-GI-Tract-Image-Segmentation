@@ -44,6 +44,10 @@ class UWDataset(Dataset):
         self.image_dir = Path(image_dir)
         self.transforms = transforms
 
+        self.df = df.copy()
+        for col in ["large_bowel", "small_bowel", "stomach"]:
+            self.df[col] = self.df[col].fillna("")
+
         # Holds starting and ending idx of a particular case and day
         self.scan_bounds: dict[tuple[str, str], tuple[int, int]] = {}
         self.df = df.sort_values(["case", "day", "slice_num"]).reset_index(drop=True)
