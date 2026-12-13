@@ -122,7 +122,7 @@ def get_dataloaders(
         shuffle=True,
         num_workers=config.NUM_WORKERS,
         persistent_workers=True,
-        prefetch_factor=2,
+        prefetch_factor=config.PREFETCH_FACTOR,
         pin_memory=True,
         drop_last=True
     )
@@ -132,7 +132,7 @@ def get_dataloaders(
         shuffle=False,
         num_workers=config.NUM_WORKERS,
         persistent_workers=True,
-        prefetch_factor=2,
+        prefetch_factor=config.PREFETCH_FACTOR,
         pin_memory=True,
         drop_last=False
     )
