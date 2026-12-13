@@ -47,6 +47,13 @@ class UWDataset(Dataset):
         self.image_dir = Path(image_dir)
         self.transforms = transforms
 
+        self.cache_list: list[np.ndarray] = []
+        for idx, p in enumerate(self.df["rel_path"]):
+            img = cv2.imread(config.TRAIN / p, cv2.IMREAD_UNCHANGED)
+            if img is None:
+                raise FileNotFoundError(f"img path {config.TRAIN / p} doesnt exist")
+            self.cache_list[idx]
+
         # Holds starting and ending idx of a particular case and day
         self.scan_bounds: dict[tuple[str, str], tuple[int, int]] = {}
         for (case, day), group in self.df.groupby(["case", "day"], sort=False):
@@ -60,16 +67,18 @@ class UWDataset(Dataset):
         slices: list[np.ndarray] = []
         current_row = self.df.iloc[idx]
         start_idx, end_idx = self.scan_bounds[current_row["case"], current_row["day"]]
+
         for offset in range(-half, half + 1):
             # Repeats idx if row is beyond current batch 
             neighbour_idx = min(max(idx + offset, start_idx), end_idx)
 
-            row = self.df.iloc[neighbour_idx]
-            img_path = self.image_dir / str(row["rel_path"])
-            img = cv2.imread(img_path, cv2.IMREAD_UNCHANGED)
+            img = self.cache_list[neighbour_idx]
+            # row = self.df.iloc[neighbour_idx]
+            # img_path = self.image_dir / str(row["rel_path"])
+            # img = cv2.imread(img_path, cv2.IMREAD_UNCHANGED)
 
-            if img is None:
-                raise FileNotFoundError(f"img path {img_path} doesnt exist")
+            # if img is None:
+            #     raise FileNotFoundError(f"img path {img_path} doesnt exist")
             slices.append(img.astype(np.float32))
         return np.stack(slices, axis=0)
             
@@ -79,7 +88,7 @@ class UWDataset(Dataset):
     def __getitem__(self, idx: int) -> dict[str, torch.Tensor]:
         row = self.df.iloc[idx]
         img_stack = self.load25d(idx)
-        
+
         large_bowel_rle = row["large_bowel"]
         small_bowel_rle = row["small_bowel"]
         stomach_rle = row["stomach"]
