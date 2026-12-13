@@ -121,8 +121,7 @@ def get_dataloaders(
         batch_size=config.BATCH_SIZE,
         shuffle=True,
         num_workers=config.NUM_WORKERS,
-        persistent_workers=True,
-        prefetch_factor=config.PREFETCH_FACTOR,
+        prefetch_factor=config.PREFETCH_FACTOR if config.NUM_WORKERS > 0 else None,
         pin_memory=True,
         drop_last=True
     )
@@ -132,7 +131,7 @@ def get_dataloaders(
         shuffle=False,
         num_workers=config.NUM_WORKERS,
         persistent_workers=True,
-        prefetch_factor=config.PREFETCH_FACTOR,
+        prefetch_factor=config.PREFETCH_FACTOR if config.NUM_WORKERS > 0 else None,
         pin_memory=True,
         drop_last=False
     )
