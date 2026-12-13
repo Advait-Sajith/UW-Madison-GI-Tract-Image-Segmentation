@@ -53,6 +53,7 @@ class UWDataset(Dataset):
             if img is None:
                 raise FileNotFoundError(f"img path {config.TRAIN / p} doesnt exist")
             self.cache_list.append(img)
+        print(f"{len(self.cache_list)} items cached in RAM")
 
         # Holds starting and ending idx of a particular case and day
         self.scan_bounds: dict[tuple[str, str], tuple[int, int]] = {}
