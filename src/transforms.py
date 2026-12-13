@@ -4,6 +4,7 @@ from monai.transforms.spatial.dictionary import Resized
 from monai.transforms.utility.dictionary import ToTensord
 
 from src import config
+from src.CV2resized import CV2resized
 
 def get_base_transforms(
     img_size: tuple[int, int] = (config.IMG_HEIGHT, config.IMG_WIDTH),
@@ -13,10 +14,8 @@ def get_base_transforms(
 ) -> Compose:
     if include_mask:
         keys: list[str] = ["images", "masks"]
-        resize_modes: list[str] = ["bilinear", "nearest"]
     else:
         keys = ["images"]
-        resize_modes = ["bilinear"]
     return Compose(
         [
             ScaleIntensityRanged(
@@ -27,11 +26,7 @@ def get_base_transforms(
                 b_max=1.0,
                 clip=True,
             ),
-            Resized(
-                keys=keys,
-                spatial_size=img_size,
-                mode=resize_modes,
-            ),
+            CV2resized(),
             ToTensord(keys=keys),
         ]
     )
