@@ -48,11 +48,11 @@ class UWDataset(Dataset):
         self.transforms = transforms
 
         self.cache_list: list[np.ndarray] = []
-        for idx, p in enumerate(self.df["rel_path"]):
+        for p in self.df["rel_path"]:
             img = cv2.imread(config.TRAIN / p, cv2.IMREAD_UNCHANGED)
             if img is None:
                 raise FileNotFoundError(f"img path {config.TRAIN / p} doesnt exist")
-            self.cache_list[idx]
+            self.cache_list.append(img)
 
         # Holds starting and ending idx of a particular case and day
         self.scan_bounds: dict[tuple[str, str], tuple[int, int]] = {}
