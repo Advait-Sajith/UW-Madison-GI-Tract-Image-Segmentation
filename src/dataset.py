@@ -79,11 +79,7 @@ class UWDataset(Dataset):
     def __getitem__(self, idx: int) -> dict[str, torch.Tensor]:
         row = self.df.iloc[idx]
         img_stack = self.load25d(idx)
-        # img_path = self.image_dir / row["rel_path"]
-
-        # img = cv2.imread(str(img_path), cv2.IMREAD_UNCHANGED)
-        # if img is None: raise FileNotFoundError(f"img not found with path {img_path}")
-        # img = np.expand_dims(img.astype(np.float32), axis=0)
+        
         large_bowel_rle = row["large_bowel"]
         small_bowel_rle = row["small_bowel"]
         stomach_rle = row["stomach"]
