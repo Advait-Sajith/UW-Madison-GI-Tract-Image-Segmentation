@@ -63,7 +63,9 @@ def main() -> None:
             },
         )
         try:
-            model = build_model()
+            model = build_model().to(config.DEVICE)
+            if torch.cuda.device_count() > 1:
+                model = nn.DataParallel(model)
             loss_fn, optimiser, scheduler, scaler = initialise(model)
             train_loader, val_loader = dataset.get_dataloaders(df, fold)
             for epoch in tqdm(range(config.EPOCHS), desc="EPOCHS", leave=False):
@@ -81,7 +83,8 @@ def main() -> None:
                 scheduler.step()
                 if comp_score > best_score:
                     best_score = comp_score
-                    torch.save(model.state_dict(), ckpt_path)
+                    raw_model = model.module if isinstance(model, nn.DataParallel) else model
+                    torch.save(raw_model.state_dict(), ckpt_path)
                     print(f"Epoch {epoch + 1}: New best score {best_score:.4f} -> saved {ckpt_path.name}")
             if run is not None:
                 run.summary["best_comp_score"] = best_score
