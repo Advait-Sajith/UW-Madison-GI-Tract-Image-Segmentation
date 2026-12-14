@@ -68,7 +68,7 @@ def main() -> None:
                 model = nn.DataParallel(model)
             loss_fn, optimiser, scheduler, scaler = initialise(model)
             train_loader, val_loader = dataset.get_dataloaders(df, fold)
-            for epoch in tqdm(range(config.EPOCHS), desc="EPOCHS", leave=False):
+            for epoch in tqdm(range(config.EPOCHS), desc="EPOCHS", leave=True):
                 train_loss = engine.train_one_epoch(model, train_loader, optimiser, loss_fn, scaler)
                 comp_score, val_loss  = engine.val_one_epoch(model, val_loader, loss_fn)
                 wandb.log(
