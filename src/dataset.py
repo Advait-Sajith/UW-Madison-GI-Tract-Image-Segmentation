@@ -47,13 +47,20 @@ class UWDataset(Dataset):
         self.image_dir = Path(image_dir)
         self.transforms = transforms
 
-        self.cache_list: list[np.ndarray] = []
-        for p in self.df["rel_path"]:
-            img = cv2.imread(config.TRAIN / p, cv2.IMREAD_UNCHANGED)
+        self.cache = torch.empty(
+            len(self.df),
+            config.IMG_HEIGHT,
+            config.IMG_WIDTH,
+            dtype = torch.int16,
+        ).share_memory_()
+        for idx, p in enumerate(self.df["rel_path"]):
+            img = cv2.imread(self.image_dir / p, cv2.IMREAD_UNCHANGED)
             if img is None:
                 raise FileNotFoundError(f"img path {config.TRAIN / p} doesnt exist")
-            self.cache_list.append(img)
-        print(f"{len(self.cache_list)} items cached in RAM")
+            img = cv2.resize(img, (config.IMG_WIDTH, config.IMG_HEIGHT), interpolation=cv2.INTER_LINEAR)
+            self.cache[idx] = torch.from_numpy(img.astype(np.uint16))
+        print(f"{len(self.cache)} items cached in RAM")
+
 
         # Holds starting and ending idx of a particular case and day
         self.scan_bounds: dict[tuple[str, str], tuple[int, int]] = {}
@@ -73,14 +80,8 @@ class UWDataset(Dataset):
             # Repeats idx if row is beyond current batch 
             neighbour_idx = min(max(idx + offset, start_idx), end_idx)
 
-            img = self.cache_list[neighbour_idx]
-            # row = self.df.iloc[neighbour_idx]
-            # img_path = self.image_dir / str(row["rel_path"])
-            # img = cv2.imread(img_path, cv2.IMREAD_UNCHANGED)
-
-            # if img is None:
-            #     raise FileNotFoundError(f"img path {img_path} doesnt exist")
-            slices.append(img.astype(np.float32))
+            img = self.cache[neighbour_idx]
+            slices.append(img.numpy().astype(np.float32))
         return np.stack(slices, axis=0)
             
 
