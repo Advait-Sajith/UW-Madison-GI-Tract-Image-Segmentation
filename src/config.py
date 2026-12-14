@@ -15,7 +15,7 @@ elif torch.backends.mps.is_available():
 else:
     DEVICE = torch.device("cpu")
 
-def get_paths() -> tuple[Path, Path, Path]:
+def get_paths() -> tuple[Path, Path, Path, Path]:
     parser = argparse.ArgumentParser(description="Enter paths")
     parser.add_argument(
         "--train-dir",
@@ -32,17 +32,23 @@ def get_paths() -> tuple[Path, Path, Path]:
         type=Path,
         default=PROJECT_ROOT / "checkpoints" / "model",
     )
+    parser.add_argument(
+        "--test-dir",
+        type=Path,
+        default=PROJECT_ROOT / "data" / "test",
+    )
     args, _ = parser.parse_known_args()
-    return args.train_dir, args.train_folds_dir, args.checkpoint_dir
+    return args.train_dir, args.train_folds_dir, args.checkpoint_dir, args.test_dir
 
 
 IS_KAGGLE = Path("/kaggle/working").exists()
 if IS_KAGGLE:
     TRAIN = Path("/kaggle/input/competitions/uw-madison-gi-tract-image-segmentation/train")
+    TEST = Path("/kaggle/input/competitions/uw-madison-gi-tract-image-segmentation/test")
     TRAIN_FOLDS = Path("/kaggle/input/datasets/advaitsajith1/uw-madison-train-folds/train_folds.csv")
     CHECKPOINT_PATH = Path("/kaggle/working/")
 else:
-    TRAIN, TRAIN_FOLDS, CHECKPOINT_PATH = get_paths() 
+    TRAIN, TRAIN_FOLDS, CHECKPOINT_PATH, TEST = get_paths() 
 
 
 DATA_DIR = TRAIN.parent
@@ -54,7 +60,7 @@ IN_CHANNELS = 5
 OUT_CHANNELS = 3
 CONVDIMS = 2
 BATCH_SIZE = 128
-NUM_WORKERS = 0
+NUM_WORKERS = 4
 PREFETCH_FACTOR = 2
 
 LR = 1e-3
