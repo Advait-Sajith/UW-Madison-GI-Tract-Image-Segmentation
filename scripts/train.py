@@ -42,6 +42,7 @@ def initialise(
 
 def main() -> None:
     login_wandb()
+    torch.backends.cudnn.benchmark = True
     df = pd.read_csv(config.TRAIN_FOLDS)
     for fold in range(config.FOLDS):
         ckpt_path = config.CHECKPOINT_PATH / f"best_fold_{fold}.pth"
