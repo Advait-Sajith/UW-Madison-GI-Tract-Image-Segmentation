@@ -67,9 +67,9 @@ class UWDataset(Dataset):
             dtype = torch.uint16,
         ).share_memory_()
         for idx, p in enumerate(self.rel_path):
-            img = cv2.imread(self.image_dir / p, cv2.IMREAD_UNCHANGED)
+            img = cv2.imread(self.image_dir / p.decode('ascii'), cv2.IMREAD_UNCHANGED)
             if img is None:
-                raise FileNotFoundError(f"img path {config.TRAIN / p} doesnt exist")
+                raise FileNotFoundError(f"img path {config.TRAIN / p.decode('ascii')} doesnt exist")
             img = cv2.resize(img, (config.IMG_WIDTH, config.IMG_HEIGHT), interpolation=cv2.INTER_LINEAR)
             self.cache[idx] = torch.from_numpy(img.astype(np.uint16))
         print(f"{len(self.cache)} items cached in RAM")
