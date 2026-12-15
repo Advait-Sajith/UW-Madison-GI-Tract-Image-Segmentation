@@ -65,7 +65,8 @@ def val_one_epoch(
 
     # Slice each (case, day) 3D scan volume of shape (D, 3, H, W) using scan_bounds
     scan_scores: list[float] = []
-    for start_idx, end_idx in scan_bounds.values():
+    unique_idx = np.unique(scan_bounds)
+    for start_idx, end_idx in unique_idx:
         scan_outputs = all_outputs[start_idx : end_idx + 1]  # (D, 3, H, W)
         scan_masks = all_masks[start_idx : end_idx + 1]      # (D, 3, H, W)
         scan_scores.append(metrics.get_comp_score(scan_masks, scan_outputs))
