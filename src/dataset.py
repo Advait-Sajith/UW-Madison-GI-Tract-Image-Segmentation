@@ -47,10 +47,39 @@ class UWDataset(Dataset):
         self.image_dir = Path(image_dir)
         self.transforms = transforms
 
+        self.id = self.df["id"].to_numpy(dtype=np.uint32)
+        self.large_bowel = self.df["large_bowel"].to_numpy(dtype=np.uint32)
+        self.small_bowel = self.df["small_bowel"].to_numpy(dtype=np.uint32)
+        self.stomach = self.df["stomach"].to_numpy(dtype=np.uint32)
+        self.rel_path = self.df["rel_path"].to_numpy(dtype=np.uint32)
+        self.height = self.df["height"].to_numpy(dtype=np.uint32)
+        self.width = self.df["width"].to_numpy(dtype=np.uint32)
+        length = len(self.df)
+
+        self.cache = torch.empty(
+            length,
+            config.IMG_HEIGHT,
+            config.IMG_WIDTH,
+            dtype = torch.uint16,
+        ).share_memory_()
+        for idx, p in enumerate(self.rel_path):
+            img = cv2.imread(self.image_dir / p, cv2.IMREAD_UNCHANGED)
+            if img is None:
+                raise FileNotFoundError(f"img path {config.TRAIN / p} doesnt exist")
+            img = cv2.resize(img, (config.IMG_WIDTH, config.IMG_HEIGHT), interpolation=cv2.INTER_LINEAR)
+            self.cache[idx] = torch.from_numpy(img.astype(np.uint16))
+        print(f"{len(self.cache)} items cached in RAM")
+
         # Holds starting and ending idx of a particular case and day
-        self.scan_bounds: dict[tuple[str, str], tuple[int, int]] = {}
-        for (case, day), group in self.df.groupby(["case", "day"], sort=False):
-            self.scan_bounds[str(case), str(day)] = (int(group.index[0]), int(group.index[-1]))
+        self.scan_bounds = np.zeros((length, 2), dtype = np.uint32)
+        for _, group in self.df.groupby(["case", "day"], sort=False):
+            idx = group.index.to_numpy()
+            start_idx = idx[0]
+            end_idx = idx[-1]
+            self.scan_bounds[idx]=(start_idx, end_idx)
+
+        del self.df
+
 
     def __len__(self) -> int:
         return len(self.df)
@@ -58,33 +87,25 @@ class UWDataset(Dataset):
     def load25d(self, idx: int) -> np.ndarray:
         half = config.IN_CHANNELS // 2
         slices: list[np.ndarray] = []
-        current_row = self.df.iloc[idx]
-        start_idx, end_idx = self.scan_bounds[current_row["case"], current_row["day"]]
+        start_idx, end_idx = self.scan_bounds[idx]
+
         for offset in range(-half, half + 1):
             # Repeats idx if row is beyond current batch 
             neighbour_idx = min(max(idx + offset, start_idx), end_idx)
 
-            row = self.df.iloc[neighbour_idx]
-            img_path = self.image_dir / str(row["rel_path"])
-            img = cv2.imread(img_path, cv2.IMREAD_UNCHANGED)
-
-            if img is None:
-                raise FileNotFoundError(f"img path {img_path} doesnt exist")
-            slices.append(img.astype(np.float32))
+            img = self.cache[neighbour_idx]
+            slices.append(img.numpy().astype(np.float32))
         return np.stack(slices, axis=0)
             
 
-
-
     def __getitem__(self, idx: int) -> dict[str, torch.Tensor]:
-        row = self.df.iloc[idx]
         img_stack = self.load25d(idx)
-        
-        large_bowel_rle = row["large_bowel"]
-        small_bowel_rle = row["small_bowel"]
-        stomach_rle = row["stomach"]
-        height = int(row["height"])
-        width = int(row["width"])
+
+        large_bowel_rle = self.large_bowel[idx]
+        small_bowel_rle = self.small_bowel[idx]
+        stomach_rle = self.stomach[idx]
+        height = self.height[idx]
+        width = self.width[idx]
 
         large_bowel_mask = decode_rle(str(large_bowel_rle), height, width)
         small_bowel_mask = decode_rle(str(small_bowel_rle), height, width)
