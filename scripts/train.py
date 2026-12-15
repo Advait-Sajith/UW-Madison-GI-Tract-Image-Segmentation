@@ -4,7 +4,7 @@ import pandas as pd
 import wandb
 import os
 
-from tqdm.notebook import tqdm
+from tqdm.auto import tqdm
 from torch.amp.grad_scaler import GradScaler
 
 from src import metrics, config, engine, dataset
