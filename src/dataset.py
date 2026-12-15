@@ -38,7 +38,7 @@ def decode_rle(
 
 class UWDataset(Dataset):
     def caching(self, idx: int) -> None:
-        img = cv2.imread(self.image_dir / self.rel_path.decode('ascii'), cv2.IMREAD_UNCHANGED)
+        img = cv2.imread(self.image_dir / self.rel_path[idx].decode('ascii'), cv2.IMREAD_UNCHANGED)
         if img is None:
             raise FileNotFoundError(f"img path {self.image_dir / self.rel_path.decode('ascii')} doesnt exist")
         img = cv2.resize(img, (config.IMG_WIDTH, config.IMG_HEIGHT), interpolation=cv2.INTER_LINEAR)
