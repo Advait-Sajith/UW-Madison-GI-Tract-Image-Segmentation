@@ -8,6 +8,8 @@ from torch.utils.data import Dataset
 from pathlib import Path
 from typing import Callable
 from torch.utils.data import DataLoader
+from concurrent.futures import ThreadPoolExecutor
+from tqdm.auto import tqdm
 
 from src import config
 from src import transforms
@@ -33,7 +35,16 @@ def decode_rle(
         mask[start: start+length] = 1
     return mask.reshape((height,width))
 
+
 class UWDataset(Dataset):
+    def caching(self, idx: int) -> None:
+        img = cv2.imread(self.image_dir / self.rel_path.decode('ascii'), cv2.IMREAD_UNCHANGED)
+        if img is None:
+            raise FileNotFoundError(f"img path {self.image_dir / self.rel_path.decode('ascii')} doesnt exist")
+        img = cv2.resize(img, (config.IMG_WIDTH, config.IMG_HEIGHT), interpolation=cv2.INTER_LINEAR)
+        self.cache[idx] = torch.from_numpy(img.astype(np.uint16))
+
+
     def __init__(
     self,
     df: pd.DataFrame,
@@ -66,13 +77,15 @@ class UWDataset(Dataset):
             config.IMG_WIDTH,
             dtype = torch.uint16,
         ).share_memory_()
-        for idx, p in enumerate(self.rel_path):
-            img = cv2.imread(self.image_dir / p.decode('ascii'), cv2.IMREAD_UNCHANGED)
-            if img is None:
-                raise FileNotFoundError(f"img path {self.image_dir / p.decode('ascii')} doesnt exist")
-            img = cv2.resize(img, (config.IMG_WIDTH, config.IMG_HEIGHT), interpolation=cv2.INTER_LINEAR)
-            self.cache[idx] = torch.from_numpy(img.astype(np.uint16))
-        print(f"{len(self.cache)} items cached in RAM")
+        with ThreadPoolExecutor(max_workers=16) as executor:
+            list(
+                tqdm(
+                    executor.map(self.caching, range(self.length)),
+                    desc="Caching images",
+                    total=self.length,
+                    leave=True,
+                )
+            )
 
         # Holds starting and ending idx of a particular case and day
         self.scan_bounds = np.zeros((self.length, 2), dtype = np.uint32)
