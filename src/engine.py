@@ -5,7 +5,7 @@ import torch
 
 from torch.amp.autocast_mode import autocast
 from torch.amp.grad_scaler import GradScaler
-from tqdm.notebook import tqdm
+from tqdm.auto import tqdm
 from torch.utils.data import DataLoader
 from typing import cast
 
