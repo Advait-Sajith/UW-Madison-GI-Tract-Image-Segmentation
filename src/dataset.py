@@ -47,10 +47,12 @@ class UWDataset(Dataset):
         self.image_dir = Path(image_dir)
         self.transforms = transforms
 
-        self.id = self.df["id"].to_numpy(dtype=np.uint32)
-        self.large_bowel = self.df["large_bowel"].to_numpy(dtype=np.uint32)
-        self.small_bowel = self.df["small_bowel"].to_numpy(dtype=np.uint32)
-        self.stomach = self.df["stomach"].to_numpy(dtype=np.uint32)
+        max_large_bowel_len = int(self.df["large_bowel"].str.len().max())
+        max_small_bowel_len = int(self.df["small_bowel"].str.len().max())
+        max_stomach_len = int(self.df["stomach"].str.len().max())
+        self.large_bowel = self.df["large_bowel"].to_numpy(dtype=f"|S{max_large_bowel_len}")
+        self.small_bowel = self.df["small_bowel"].to_numpy(dtype=f"|S{max_small_bowel_len}")
+        self.stomach = self.df["stomach"].to_numpy(dtype=f"|S{max_stomach_len}")
         self.rel_path = self.df["rel_path"].to_numpy(dtype=np.uint32)
         self.height = self.df["height"].to_numpy(dtype=np.uint32)
         self.width = self.df["width"].to_numpy(dtype=np.uint32)
