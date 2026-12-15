@@ -58,10 +58,10 @@ class UWDataset(Dataset):
         self.rel_path = self.df["rel_path"].to_numpy(dtype=f"|S{max_rel_path}")
         self.height = self.df["height"].to_numpy(dtype=np.uint32)
         self.width = self.df["width"].to_numpy(dtype=np.uint32)
-        length = len(self.df)
+        self.length = len(self.df)
 
         self.cache = torch.empty(
-            length,
+            self.length,
             config.IMG_HEIGHT,
             config.IMG_WIDTH,
             dtype = torch.uint16,
@@ -69,13 +69,13 @@ class UWDataset(Dataset):
         for idx, p in enumerate(self.rel_path):
             img = cv2.imread(self.image_dir / p.decode('ascii'), cv2.IMREAD_UNCHANGED)
             if img is None:
-                raise FileNotFoundError(f"img path {config.TRAIN / p.decode('ascii')} doesnt exist")
+                raise FileNotFoundError(f"img path {self.image_dir / p.decode('ascii')} doesnt exist")
             img = cv2.resize(img, (config.IMG_WIDTH, config.IMG_HEIGHT), interpolation=cv2.INTER_LINEAR)
             self.cache[idx] = torch.from_numpy(img.astype(np.uint16))
         print(f"{len(self.cache)} items cached in RAM")
 
         # Holds starting and ending idx of a particular case and day
-        self.scan_bounds = np.zeros((length, 2), dtype = np.uint32)
+        self.scan_bounds = np.zeros((self.length, 2), dtype = np.uint32)
         for _, group in self.df.groupby(["case", "day"], sort=False):
             idx = group.index.to_numpy()
             start_idx = idx[0]
@@ -86,7 +86,7 @@ class UWDataset(Dataset):
 
 
     def __len__(self) -> int:
-        return len(self.df)
+        return self.length
 
     def load25d(self, idx: int) -> np.ndarray:
         half = config.IN_CHANNELS // 2
@@ -111,10 +111,17 @@ class UWDataset(Dataset):
         height = self.height[idx]
         width = self.width[idx]
 
-        large_bowel_mask = decode_rle(str(large_bowel_rle), height, width)
-        small_bowel_mask = decode_rle(str(small_bowel_rle), height, width)
-        stomach_mask = decode_rle(str(stomach_rle), height, width)
+        large_bowel_mask = decode_rle(large_bowel_rle.decode("ascii"), height, width)
+        small_bowel_mask = decode_rle(small_bowel_rle.decode("ascii"), height, width)
+        stomach_mask = decode_rle(stomach_rle.decode("ascii"), height, width)
         mask = np.stack([large_bowel_mask, small_bowel_mask, stomach_mask], axis=0).astype(np.float32)
+        mask = np.stack([large_bowel_mask, small_bowel_mask, stomach_mask], axis=-1)
+        mask = cv2.resize(
+            mask,
+            (config.IMG_WIDTH, config.IMG_HEIGHT),
+            interpolation=cv2.INTER_NEAREST,
+        )
+        mask = np.transpose(mask, (2, 0, 1)).astype(np.float32)
         data = {"images": img_stack, "masks": mask}
         if self.transforms is not None: 
             data = self.transforms(data)
