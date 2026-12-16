@@ -37,18 +37,23 @@ def decode_rle(
 
 
 class UWDataset(Dataset):
-    def caching(self, idx: int) -> None:
+    def caching(self, idx: int) -> None | np.ndarray:
         img = cv2.imread(self.image_dir / self.rel_path[idx].decode('ascii'), cv2.IMREAD_UNCHANGED)
         if img is None:
-            raise FileNotFoundError(f"img path {self.image_dir / self.rel_path.decode('ascii')} doesnt exist")
+            raise FileNotFoundError(f"img path {self.image_dir / self.rel_path[idx].decode('ascii')} doesnt exist")
         img = cv2.resize(img, (config.IMG_WIDTH, config.IMG_HEIGHT), interpolation=cv2.INTER_LINEAR)
-        self.cache[idx] = torch.from_numpy(img.astype(np.uint16))
+        if self.cache is not None:
+            self.cache[idx] = torch.from_numpy(img.astype(np.uint16))
+        else:
+            return img
+
 
 
     def __init__(
     self,
     df: pd.DataFrame,
     image_dir: Path,
+    to_cache: bool,
     transforms: Callable | None = None,
     ) -> None:
         self.df = df.sort_values(["case", "day", "slice_num"]).reset_index(drop=True)
@@ -71,21 +76,24 @@ class UWDataset(Dataset):
         self.width = self.df["width"].to_numpy(dtype=np.uint32)
         self.length = len(self.df)
 
-        self.cache = torch.empty(
-            self.length,
-            config.IMG_HEIGHT,
-            config.IMG_WIDTH,
-            dtype = torch.uint16,
-        ).share_memory_()
-        with ThreadPoolExecutor(max_workers=16) as executor:
-            list(
-                tqdm(
-                    executor.map(self.caching, range(self.length)),
-                    desc="Caching images",
-                    total=self.length,
-                    leave=True,
+        if to_cache == True:
+            self.cache = torch.empty(
+                self.length,
+                config.IMG_HEIGHT,
+                config.IMG_WIDTH,
+                dtype = torch.uint16,
+            ).share_memory_()
+            with ThreadPoolExecutor(max_workers=16) as executor:
+                list(
+                    tqdm(
+                        executor.map(self.caching, range(self.length)),
+                        desc="Caching images",
+                        total=self.length,
+                        leave=True,
+                    )
                 )
-            )
+        else:
+            self.cache = None
 
         # Holds starting and ending idx of a particular case and day
         self.scan_bounds = np.zeros((self.length, 2), dtype = np.uint32)
@@ -110,8 +118,13 @@ class UWDataset(Dataset):
             # Repeats idx if row is beyond current batch 
             neighbour_idx = min(max(idx + offset, start_idx), end_idx)
 
-            img = self.cache[neighbour_idx]
-            slices.append(img.numpy().astype(np.float32))
+            if self.cache is not None:
+                img = self.cache[neighbour_idx]
+                slices.append(img.numpy().astype(np.float32))
+            else:
+                img = self.caching(neighbour_idx)
+                if img is not None:
+                    slices.append(img.astype(np.float32))
         return np.stack(slices, axis=0)
             
 
@@ -150,8 +163,8 @@ def get_dataloaders(
 ) -> tuple[DataLoader, DataLoader]:
     train_df = df[df["fold"] != fold]
     val_df = df[df["fold"] == fold]
-    train_dataset = UWDataset(train_df, config.TRAIN, transforms=transforms.get_base_transforms())
-    val_dataset = UWDataset(val_df, config.TRAIN, transforms=transforms.get_base_transforms())
+    train_dataset = UWDataset(train_df, config.TRAIN, to_cache=True, transforms=transforms.get_base_transforms())
+    val_dataset = UWDataset(val_df, config.TRAIN, to_cache=False, transforms=transforms.get_base_transforms())
     train_loader = DataLoader(
         dataset=train_dataset,
         batch_size=config.BATCH_SIZE,
@@ -173,4 +186,10 @@ def get_dataloaders(
         drop_last=False
     )
     return train_loader, val_loader
+
+
+# def create_test_df() -> pd.DataFrame:
+#     file_paths = config.TEST.glob("*/*/scans")
+#     data: dict[str, ]
+#     for p in file_paths:
 
