@@ -61,7 +61,9 @@ def val_one_epoch(
 
     epoch_loss = total_loss / len(val_loader)
     all_outputs = torch.cat(output_slices, dim=0)
+    del output_slices
     all_masks = torch.cat(mask_slices, dim=0)
+    del mask_slices
 
     # Slice each (case, day) 3D scan volume of shape (D, 3, H, W) using scan_bounds
     scan_scores: list[float] = []
