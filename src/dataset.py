@@ -38,6 +38,7 @@ def decode_rle(
 
 class UWDataset(Dataset):
     def caching(self, idx: int) -> None | np.ndarray:
+        """Doesnt cache val set"""
         img = cv2.imread(self.image_dir / self.rel_path[idx].decode('ascii'), cv2.IMREAD_UNCHANGED)
         if img is None:
             raise FileNotFoundError(f"img path {self.image_dir / self.rel_path[idx].decode('ascii')} doesnt exist")
