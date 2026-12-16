@@ -3,6 +3,7 @@ import numpy as np
 
 from monai.losses.dice import DiceCELoss
 from scipy.spatial.distance import directed_hausdorff
+from scipy.ndimage import binary_erosion
 
 from src import config
 
@@ -29,12 +30,21 @@ def get_dice(ground_truths: torch.Tensor, outputs: torch.Tensor) -> float:
     # dice has the shape (B, 3)
     return dice.mean().item()
 
+
+def get_boundary_points(preds) -> np.ndarray:
+    """Save resources by only computing hausdorff on boundary points
+    
+    Inner points cant influence the metric"""
+    eroded = binary_erosion(preds)
+    boundary_points = eroded ^ preds
+    return np.argwhere(boundary_points)
+
 def get_hausdorff(ground_truths: torch.Tensor, outputs: torch.Tensor) -> float:
     # outputs of shape (D, 3, H, W)
     # ground_truths of shape (D, 3, H, W)
     if outputs.is_floating_point():
         binary_mask = ((torch.sigmoid(outputs).detach()) > 
-                       config.COMP_THRESHOLD).cpu().numpy().astype(np.uint8)
+                        config.COMP_THRESHOLD).cpu().numpy().astype(np.uint8)
     else:
         binary_mask = outputs.detach().cpu().numpy().astype(np.uint8)
     distances: list[float] = []
@@ -44,7 +54,7 @@ def get_hausdorff(ground_truths: torch.Tensor, outputs: torch.Tensor) -> float:
     for channel in range(channels):
         preds = binary_mask[:, channel, :, :]   
         gt = ground_truths_numpy[:, channel, :, :]  
-        preds_coords = np.argwhere(preds > 0)
+        preds_coords = get_boundary_points(preds)
         gt_coords = np.argwhere(gt > 0)
 
         # hausdorff should be 0.0 if both lists are empty
