@@ -166,6 +166,8 @@ def get_dataloaders(
     val_df = df[df["fold"] == fold]
     train_dataset = UWDataset(train_df, config.TRAIN, to_cache=True, transforms=transforms.get_base_transforms())
     val_dataset = UWDataset(val_df, config.TRAIN, to_cache=False, transforms=transforms.get_base_transforms())
+    g = torch.Generator()
+    g.manual_seed(config.SEED)
     train_loader = DataLoader(
         dataset=train_dataset,
         batch_size=config.BATCH_SIZE,
@@ -174,7 +176,9 @@ def get_dataloaders(
         persistent_workers=config.NUM_WORKERS > 0,
         prefetch_factor=config.PREFETCH_FACTOR if config.NUM_WORKERS > 0 else None,
         pin_memory=True,
-        drop_last=True
+        drop_last=True,
+        worker_init_fn=seed_worker,
+        generator=g,
     )
     val_loader = DataLoader(
         dataset=val_dataset,
@@ -184,7 +188,8 @@ def get_dataloaders(
         persistent_workers=False,
         prefetch_factor=config.PREFETCH_FACTOR if config.NUM_WORKERS > 0 else None,
         pin_memory=True,
-        drop_last=False
+        drop_last=False,
+        worker_init_fn=seed_worker,
     )
     return train_loader, val_loader
 
