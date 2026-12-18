@@ -16,25 +16,26 @@ def get_loss_fn() -> DiceCELoss:
     )
 
 def get_dice(ground_truths: torch.Tensor, outputs: torch.Tensor) -> float:
-    """Requires dice of 0.0 for an empty image"""
-    # outputs of the size (B, 3, H, W)
-    probs = torch.sigmoid(outputs)
-    binary_mask = (probs>config.COMP_THRESHOLD).to(torch.float32)
-    intersection = (ground_truths * binary_mask).sum(dim=(2,3))
-    denominator = ground_truths.sum(dim=(2,3)) + binary_mask.sum(dim=(2,3))
+    # ground_truths, outputs: (D, 3, H, W)
+    if outputs.is_floating_point():
+        binary_mask = (torch.sigmoid(outputs.detach()) > config.COMP_THRESHOLD).to(torch.float32)
+    else:
+        binary_mask = outputs.detach().to(torch.float32)
+
+    gt = ground_truths.to(torch.float32)
+    intersection = (gt * binary_mask).sum(dim=(0, 2, 3))
+    denominator = gt.sum(dim=(0, 2, 3)) + binary_mask.sum(dim=(0, 2, 3))
     dice = torch.where(
         denominator > 0,
-        2*intersection / denominator,
-        torch.zeros_like(denominator)
+        2.0 * intersection / denominator,
+        torch.zeros_like(denominator),
     )
-    # dice has the shape (B, 3)
+    # dice has shape (3,) — one 3D Dice per organ
     return dice.mean().item()
 
 
 def get_boundary_points(array) -> np.ndarray:
-    """Save resources by only computing hausdorff on boundary points
-    
-    Inner points cant influence the metric"""
+    """Save resources by only computing hausdorff on boundary points"""
     eroded = binary_erosion(array)
     boundary_points = eroded ^ array
     return np.argwhere(boundary_points)
