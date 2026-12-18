@@ -31,12 +31,12 @@ def get_dice(ground_truths: torch.Tensor, outputs: torch.Tensor) -> float:
     return dice.mean().item()
 
 
-def get_boundary_points(preds) -> np.ndarray:
+def get_boundary_points(array) -> np.ndarray:
     """Save resources by only computing hausdorff on boundary points
     
     Inner points cant influence the metric"""
-    eroded = binary_erosion(preds)
-    boundary_points = eroded ^ preds
+    eroded = binary_erosion(array)
+    boundary_points = eroded ^ array
     return np.argwhere(boundary_points)
 
 def get_hausdorff(ground_truths: torch.Tensor, outputs: torch.Tensor) -> float:
@@ -55,7 +55,7 @@ def get_hausdorff(ground_truths: torch.Tensor, outputs: torch.Tensor) -> float:
         preds = binary_mask[:, channel, :, :]   
         gt = ground_truths_numpy[:, channel, :, :]  
         preds_coords = get_boundary_points(preds)
-        gt_coords = np.argwhere(gt > 0)
+        gt_coords = get_boundary_points(gt)
 
         # hausdorff should be 0.0 if both lists are empty
         if len(preds_coords) == 0 and len(gt_coords) == 0:
