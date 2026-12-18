@@ -84,7 +84,7 @@ def main() -> None:
                 if comp_score > best_score:
                     best_score = comp_score
                     raw_model = model.module if isinstance(model, nn.DataParallel) else model
-                    torch.save(raw_model.state_dict(), ckpt_path)
+                    torch.save(raw_model.state_dict(), ckpt_path, _use_new_zipfile_serialization=False)
                     print(f"Epoch {epoch + 1}: New best score {best_score:.4f} -> saved {ckpt_path.name}")
             if run is not None:
                 run.summary["best_comp_score"] = best_score
