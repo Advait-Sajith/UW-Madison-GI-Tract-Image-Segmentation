@@ -7,6 +7,7 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 FOLDS = 5
+SEED = 42
 
 if torch.cuda.is_available():
     DEVICE = torch.device("cuda")
