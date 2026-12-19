@@ -25,8 +25,8 @@ def get_base_transforms(
                 b_max=1.0,
                 clip=True,
             ),
-            CV2resized(),
-            ToTensord(keys=keys),
+            # CV2resized(),
+            ToTensord(keys=keys, track_meta=False),
         ]
     )
 
