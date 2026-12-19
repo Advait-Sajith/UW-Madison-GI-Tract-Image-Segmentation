@@ -204,9 +204,9 @@ def get_dataloaders(
         batch_size=config.BATCH_SIZE,
         shuffle=False,
         num_workers=config.NUM_WORKERS,
-        persistent_workers=False,
+        persistent_workers=True,
         prefetch_factor=config.PREFETCH_FACTOR if config.NUM_WORKERS > 0 else None,
-        pin_memory=True,
+        pin_memory=False,
         drop_last=False,
         worker_init_fn=seed_worker,
     )
