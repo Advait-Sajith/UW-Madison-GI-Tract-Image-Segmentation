@@ -10,6 +10,11 @@ from torch.amp.grad_scaler import GradScaler
 from src import metrics, config, engine, dataset
 from src.model import build_model
 
+import ctypes
+import gc
+
+
+
 def login_wandb() -> None:
     if config.IS_KAGGLE:
         from kaggle_secrets import UserSecretsClient # type: ignore[import-not-found]
@@ -41,6 +46,7 @@ def initialise(
 
 
 def main() -> None:
+    libc = ctypes.CDLL("libc.so.6")
     login_wandb()
     df = pd.read_csv(config.TRAIN_FOLDS)
     for fold in range(config.FOLDS):
@@ -86,10 +92,13 @@ def main() -> None:
                     raw_model = model.module if isinstance(model, nn.DataParallel) else model
                     torch.save(raw_model.state_dict(), ckpt_path, _use_new_zipfile_serialization=False)
                     print(f"Epoch {epoch + 1}: New best score {best_score:.4f} -> saved {ckpt_path.name}")
+                gc.collect()
+                libc.malloc_trim(0)
             if run is not None:
                 run.summary["best_comp_score"] = best_score
         finally:
             wandb.finish()
+            del train_loader, val_loader
 
 if __name__ == "__main__":
     main()
