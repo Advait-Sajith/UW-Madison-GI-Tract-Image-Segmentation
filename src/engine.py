@@ -86,4 +86,3 @@ def val_one_epoch(
     epoch_loss = total_loss / len(val_loader)
 
     return (float(np.mean(scan_scores)), epoch_loss)
-
