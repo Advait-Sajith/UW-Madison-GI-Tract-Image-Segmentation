@@ -7,7 +7,6 @@ from src import config
 from src.CV2resized import CV2resized
 
 def get_base_transforms(
-    img_size: tuple[int, int] = (config.IMG_HEIGHT, config.IMG_WIDTH),
     clip_min: float = 0.0,
     clip_max: float = 7733.0,
     include_mask: bool = True,
