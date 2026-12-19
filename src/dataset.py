@@ -36,6 +36,22 @@ def decode_rle(
     return mask.reshape((height,width))
 
 
+def encode_rle(masks: np.ndarray) -> tuple[list[str], list[str], list[str]]:
+    # masks stacked in the form of large_bowel, small_bowel, stomach 
+    rle_list: list[list[str]] = [[], [], []]
+    for mask in masks:
+        for channel in range(3):
+            pixels = np.ravel(mask[channel])
+            pixels = np.pad(pixels, (1, 1), mode="constant", constant_values=0)
+            runs = np.flatnonzero(pixels[:-1] != pixels[1:]) + 1
+            runs[1::2] -= runs[::2]
+            rle = " ".join(map(str, runs))
+            rle_list[channel].append(rle)
+
+    rle_large_list, rle_small_list, rle_stomach_list = rle_list
+    return rle_large_list, rle_small_list, rle_stomach_list 
+
+
 class UWDataset(Dataset):
     def caching(self, idx: int) -> None | np.ndarray:
         """Doesnt cache val set"""
@@ -49,13 +65,13 @@ class UWDataset(Dataset):
             return img
 
 
-
     def __init__(
     self,
     df: pd.DataFrame,
     image_dir: Path,
     to_cache: bool,
     transforms: Callable | None = None,
+    test: bool = False
     ) -> None:
         self.df = df.sort_values(["case", "day", "slice_num"]).reset_index(drop=True)
         for col in ["large_bowel", "small_bowel", "stomach"]:
@@ -64,14 +80,16 @@ class UWDataset(Dataset):
         self.image_dir = Path(image_dir)
         self.transforms = transforms
 
-        max_large_bowel_len = int(self.df["large_bowel"].str.len().max())
-        max_small_bowel_len = int(self.df["small_bowel"].str.len().max())
-        max_stomach_len = int(self.df["stomach"].str.len().max())
         max_rel_path = int(self.df["rel_path"].str.len().max())
+        if test==False:
+            max_large_bowel_len = int(self.df["large_bowel"].str.len().max())
+            max_small_bowel_len = int(self.df["small_bowel"].str.len().max())
+            max_stomach_len = int(self.df["stomach"].str.len().max())
 
-        self.large_bowel = self.df["large_bowel"].to_numpy(dtype=f"|S{max_large_bowel_len}")
-        self.small_bowel = self.df["small_bowel"].to_numpy(dtype=f"|S{max_small_bowel_len}")
-        self.stomach = self.df["stomach"].to_numpy(dtype=f"|S{max_stomach_len}")
+            self.large_bowel = self.df["large_bowel"].to_numpy(dtype=f"|S{max_large_bowel_len}")
+            self.small_bowel = self.df["small_bowel"].to_numpy(dtype=f"|S{max_small_bowel_len}")
+            self.stomach = self.df["stomach"].to_numpy(dtype=f"|S{max_stomach_len}")
+        
         self.rel_path = self.df["rel_path"].to_numpy(dtype=f"|S{max_rel_path}")
         self.height = self.df["height"].to_numpy(dtype=np.uint32)
         self.width = self.df["width"].to_numpy(dtype=np.uint32)
@@ -110,6 +128,7 @@ class UWDataset(Dataset):
     def __len__(self) -> int:
         return self.length
 
+
     def load25d(self, idx: int) -> np.ndarray:
         half = config.IN_CHANNELS // 2
         slices: list[np.ndarray] = []
@@ -127,8 +146,8 @@ class UWDataset(Dataset):
                 if img is not None:
                     slices.append(img.astype(np.float32))
         return np.stack(slices, axis=0)
-            
 
+    
     def __getitem__(self, idx: int) -> dict[str, torch.Tensor]:
         img_stack = self.load25d(idx)
 
@@ -194,8 +213,47 @@ def get_dataloaders(
     return train_loader, val_loader
 
 
-# def create_test_df() -> pd.DataFrame:
-#     file_paths = config.TEST.glob("*/*/scans")
-#     data: dict[str, ]
-#     for p in file_paths:
+def create_test_loader(test_df: pd.DataFrame) -> DataLoader:
+    test_dataset = UWDataset(test_df, config.TEST, to_cache=False, transforms=transforms.get_base_transforms(), test=True)
+    test_loader = DataLoader(
+        dataset=test_dataset,
+        batch_size=config.BATCH_SIZE,
+        shuffle=False,
+        num_workers=config.NUM_WORKERS,
+        persistent_workers=False,
+        prefetch_factor=config.PREFETCH_FACTOR if config.NUM_WORKERS > 0 else None,
+        pin_memory=True,
+        drop_last=False,
+        worker_init_fn=seed_worker,
+    )
+    return test_loader
+
+
+def create_test_df() -> pd.DataFrame:
+    file_paths = sorted(config.TEST.glob("*/*/scans/*.png"))
+    rows: list[dict[str, str | int]] = []
+
+    for p in file_paths:
+        case_day = p.parts[-3]          # e.g. "case123_day20"
+        case_id, day_id = case_day.split("_")
+        fname = p.stem.split("_")       # ["slice", "0001", "266", "266", ...]
+
+        rows.append(
+            {
+                "id": f"{case_day}_slice_{fname[1]}",
+                "case": case_id,
+                "day": day_id,
+                "slice_num": int(fname[1]),
+                "width": int(fname[2]),
+                "height": int(fname[3]),
+                "rel_path": str(p.relative_to(config.TEST)),
+            }
+        )
+    return (
+        pd.DataFrame(rows)
+        .sort_values(["case", "day", "slice_num"])
+        .reset_index(drop=True)
+    )
+
+
 
