@@ -13,7 +13,12 @@ from src.model import build_model
 import ctypes
 import gc
 
+import psutil
 
+def rss_gb() -> tuple[float, float]:
+    p = psutil.Process(os.getpid())
+    kids = sum(c.memory_info().rss for c in p.children(recursive=True))
+    return p.memory_info().rss / 1e9, kids / 1e9
 
 def login_wandb() -> None:
     if config.IS_KAGGLE:
@@ -47,6 +52,9 @@ def initialise(
 
 def main() -> None:
     libc = ctypes.CDLL("libc.so.6")
+    libc.mallopt(-3, 1 << 16)  # M_MMAP_THRESHOLD: fixed 64 KB, disables the dynamic raise
+    libc.mallopt(-1, 1 << 17)  # M_TRIM_THRESHOLD
+    libc.mallopt(-8, 2)        # M_ARENA_MAX
     login_wandb()
     df = pd.read_csv(config.TRAIN_FOLDS)
     for fold in range(config.FOLDS):
@@ -76,16 +84,28 @@ def main() -> None:
             train_loader, val_loader = dataset.get_dataloaders(df, fold)
             for epoch in tqdm(range(config.EPOCHS), desc="EPOCHS", leave=True):
                 train_loss = engine.train_one_epoch(model, train_loader, optimiser, loss_fn, scaler)
+                main_train, kids_train = rss_gb()
                 comp_score, val_loss  = engine.val_one_epoch(model, val_loader, loss_fn)
+                main_val, kids_val = rss_gb()
+
                 wandb.log(
                     {
-                    "epoch": epoch + 1,
-                    "train_loss": train_loss,
-                    "val_loss": val_loss,
-                    "comp_score": comp_score,
-                    "lr": scheduler.get_last_lr()[0],
+                        "epoch": epoch + 1,
+                        "train_loss": train_loss,
+                        "val_loss": val_loss,
+                        "comp_score": comp_score,
+                        "lr": scheduler.get_last_lr()[0],
+                        "rss_main_after_train_gb": main_train,
+                        "rss_main_after_val_gb": main_val,
+                        "rss_workers_after_train_gb": kids_train,
+                        "rss_workers_after_val_gb": kids_val,
                     }
-                ) 
+                )
+                print(
+                    f"Epoch {epoch + 1} | main: {main_train:.2f} -> {main_val:.2f} GB | "
+                    f"workers: {kids_train:.2f} -> {kids_val:.2f} GB"
+                )
+
                 scheduler.step()
                 if comp_score > best_score:
                     best_score = comp_score
