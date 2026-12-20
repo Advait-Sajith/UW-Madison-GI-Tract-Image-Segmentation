@@ -257,6 +257,7 @@ def create_test_loader(test_df: pd.DataFrame) -> DataLoader:
 
 def create_test_df() -> pd.DataFrame:
     file_paths = sorted(config.TEST.glob("*/*/scans/*.png"))
+    print(f"files found {len(file_paths)}")
     rows: list[dict[str, str | int]] = []
 
     for p in file_paths:
