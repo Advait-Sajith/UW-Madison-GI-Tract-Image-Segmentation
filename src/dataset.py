@@ -3,6 +3,7 @@ import torch
 import random
 import pandas as pd
 import cv2
+import torch.nn.functional as F
 
 from torch.utils.data import Dataset
 from pathlib import Path
@@ -36,11 +37,22 @@ def decode_rle(
     return mask.reshape((height,width))
 
 
-def encode_rle(masks: np.ndarray) -> tuple[list[str], list[str], list[str]]:
+def encode_rle(
+        probs: np.ndarray,
+        heights: list[int],
+        widths: list[int]
+) -> tuple[list[str], list[str], list[str]]:
     # masks stacked in the form of large_bowel, small_bowel, stomach 
     rle_list: list[list[str]] = [[], [], []]
-    for mask in masks:
+    for idx,prob in enumerate(probs):
         for channel in range(3):
+            probs_scaled = F.interpolate(
+                prob,
+                size=(heights[idx], widths[idx]),
+                mode="bilinear",
+                align_corners=False,
+            )
+            mask = (probs_scaled > config.COMP_THRESHOLD).to(torch.uint8)
             pixels = np.ravel(mask[channel])
             pixels = np.pad(pixels, (1, 1), mode="constant", constant_values=0)
             runs = np.flatnonzero(pixels[:-1] != pixels[1:]) + 1
@@ -73,15 +85,18 @@ class UWDataset(Dataset):
     transforms: Callable | None = None,
     test: bool = False
     ) -> None:
-        self.df = df.sort_values(["case", "day", "slice_num"]).reset_index(drop=True)
-        for col in ["large_bowel", "small_bowel", "stomach"]:
-            self.df[col] = self.df[col].fillna("")
+        self.test = test
+        if self.test == False:
+            self.df = df.sort_values(["case", "day", "slice_num"]).reset_index(drop=True)
+            for col in ["large_bowel", "small_bowel", "stomach"]:
+                self.df[col] = self.df[col].fillna("")
 
         self.image_dir = Path(image_dir)
         self.transforms = transforms
 
         max_rel_path = int(self.df["rel_path"].str.len().max())
-        if test==False:
+
+        if self.test == False:
             max_large_bowel_len = int(self.df["large_bowel"].str.len().max())
             max_small_bowel_len = int(self.df["small_bowel"].str.len().max())
             max_stomach_len = int(self.df["stomach"].str.len().max())
@@ -147,34 +162,45 @@ class UWDataset(Dataset):
                     slices.append(img.astype(np.float32))
         return np.stack(slices, axis=0)
 
-    
-    def __getitem__(self, idx: int) -> dict[str, torch.Tensor]:
+
+    def __getitem__(self, idx: int) -> dict[str, torch.Tensor | int]:
         img_stack = self.load25d(idx)
 
-        large_bowel_rle = self.large_bowel[idx]
-        small_bowel_rle = self.small_bowel[idx]
-        stomach_rle = self.stomach[idx]
         height = self.height[idx]
         width = self.width[idx]
 
-        large_bowel_mask = decode_rle(large_bowel_rle.decode("ascii"), height, width)
-        small_bowel_mask = decode_rle(small_bowel_rle.decode("ascii"), height, width)
-        stomach_mask = decode_rle(stomach_rle.decode("ascii"), height, width)
-        mask = np.stack([large_bowel_mask, small_bowel_mask, stomach_mask], axis=0).astype(np.float32)
-        mask = np.stack([large_bowel_mask, small_bowel_mask, stomach_mask], axis=-1)
-        mask = cv2.resize(
-            mask,
-            (config.IMG_WIDTH, config.IMG_HEIGHT),
-            interpolation=cv2.INTER_NEAREST,
-        )
-        mask = np.transpose(mask, (2, 0, 1)).astype(np.float32)
-        data = {"images": img_stack, "masks": mask}
-        if self.transforms is not None: 
-            data = self.transforms(data)
-        return {
-            "images": torch.as_tensor(data["images"]),
-            "masks": torch.as_tensor(data["masks"]),
-        }
+        if self.test == False:
+            large_bowel_rle = self.large_bowel[idx]
+            small_bowel_rle = self.small_bowel[idx]
+            stomach_rle = self.stomach[idx]
+
+            large_bowel_mask = decode_rle(large_bowel_rle.decode("ascii"), height, width)
+            small_bowel_mask = decode_rle(small_bowel_rle.decode("ascii"), height, width)
+            stomach_mask = decode_rle(stomach_rle.decode("ascii"), height, width)
+            mask = np.stack([large_bowel_mask, small_bowel_mask, stomach_mask], axis=0).astype(np.float32)
+            mask = np.stack([large_bowel_mask, small_bowel_mask, stomach_mask], axis=-1)
+            mask = cv2.resize(
+                mask,
+                (config.IMG_WIDTH, config.IMG_HEIGHT),
+                interpolation=cv2.INTER_NEAREST,
+            )
+            mask = np.transpose(mask, (2, 0, 1)).astype(np.float32)
+            data = {"images": img_stack, "masks": mask}
+            if self.transforms is not None: 
+                data = self.transforms(data)
+            return {
+                "images": torch.as_tensor(data["images"]),
+                "masks": torch.as_tensor(data["masks"]),
+            }
+        else:
+            data = {"images": img_stack}
+            if self.transforms is not None:
+                data = self.transforms(data)
+            return {
+                "images": torch.as_tensor(data["images"]),
+                "height": int(height),
+                "width": int(width)
+            }
 
 
 def get_dataloaders(
