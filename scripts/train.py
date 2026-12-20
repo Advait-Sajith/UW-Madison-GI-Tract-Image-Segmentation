@@ -65,6 +65,8 @@ def step_test(model, train_loader, loss_fn, optimiser, scaler, stage, epochs=2):
                 scaler.scale(loss).backward()
                 scaler.step(optimiser)
                 scaler.update()
+            if stage >= 1:
+                del outputs, loss
             if i % 50 == 0:
                 print(f"stage {stage} epoch {e} iter {i} RSS: {rss_gb()[0]:.2f} GB")
 
@@ -103,9 +105,9 @@ def main() -> None:
                 model = nn.DataParallel(model)
             loss_fn, optimiser, scheduler, scaler = initialise(model)
             train_loader, val_loader = dataset.get_dataloaders(df, fold)
-            step_test(model, train_loader, loss_fn, optimiser, scaler, stage=0)
+            # step_test(model, train_loader, loss_fn, optimiser, scaler, stage=0)
             step_test(model, train_loader, loss_fn, optimiser, scaler, stage=1)
-            step_test(model, train_loader, loss_fn, optimiser, scaler, stage=2)
+            # step_test(model, train_loader, loss_fn, optimiser, scaler, stage=2)
             return
 
             for epoch in tqdm(range(config.EPOCHS), desc="EPOCHS", leave=True):
