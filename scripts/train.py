@@ -103,7 +103,7 @@ def main() -> None:
                 model = nn.DataParallel(model)
             loss_fn, optimiser, scheduler, scaler = initialise(model)
             train_loader, val_loader = dataset.get_dataloaders(df, fold)
-            # step_test(model, train_loader, loss_fn, optimiser, scaler, stage=0)
+            step_test(model, train_loader, loss_fn, optimiser, scaler, stage=0)
             step_test(model, train_loader, loss_fn, optimiser, scaler, stage=1)
             step_test(model, train_loader, loss_fn, optimiser, scaler, stage=2)
             return
