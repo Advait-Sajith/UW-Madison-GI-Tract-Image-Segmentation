@@ -6,6 +6,7 @@ import os
 
 from tqdm.auto import tqdm
 from torch.amp.grad_scaler import GradScaler
+from torch.amp.autocast_mode import autocast
 
 from src import metrics, config, engine, dataset
 from src.model import build_model
@@ -28,12 +29,6 @@ def login_wandb() -> None:
     else:
         wandb.login()
 
-def loader_only_test(train_loader, epochs=2):
-    for e in range(epochs):
-        for i, data in enumerate(train_loader):
-            if i % 50 == 0:
-                print(f"epoch {e} iter {i} main RSS: {rss_gb()[0]:.2f} GB")
-
 def initialise(
         model: nn.Module
 ) -> tuple[nn.Module, torch.optim.Optimizer, torch.optim.lr_scheduler.LRScheduler, GradScaler]:
@@ -53,6 +48,27 @@ def initialise(
         enabled=(config.DEVICE.type == "cuda"),
     )
     return loss_fn, optimiser, scheduler, scaler
+
+
+def step_test(model, train_loader, loss_fn, optimiser, scaler, stage, epochs=2):
+    model.train()
+    for e in range(epochs):
+        for i, data in enumerate(train_loader):
+            images = data["images"].to(config.DEVICE, non_blocking=True)
+            masks = data["masks"].to(config.DEVICE, non_blocking=True)
+            if stage >= 1:
+                optimiser.zero_grad(set_to_none=True)
+                with autocast(device_type=config.DEVICE.type, enabled=(config.DEVICE.type == "cuda")):
+                    outputs = model(images)
+                    loss = loss_fn(outputs, masks)
+            if stage >= 2:
+                scaler.scale(loss).backward()
+                scaler.step(optimiser)
+                scaler.update()
+            if i % 50 == 0:
+                print(f"stage {stage} epoch {e} iter {i} RSS: {rss_gb()[0]:.2f} GB")
+
+
 
 
 def main() -> None:
@@ -87,8 +103,11 @@ def main() -> None:
                 model = nn.DataParallel(model)
             loss_fn, optimiser, scheduler, scaler = initialise(model)
             train_loader, val_loader = dataset.get_dataloaders(df, fold)
-            loader_only_test(train_loader)
+            step_test(model, train_loader, loss_fn, optimiser, scaler, stage=0)
+            step_test(model, train_loader, loss_fn, optimiser, scaler, stage=1)
+            step_test(model, train_loader, loss_fn, optimiser, scaler, stage=2)
             return
+
             for epoch in tqdm(range(config.EPOCHS), desc="EPOCHS", leave=True):
                 train_loss = engine.train_one_epoch(model, train_loader, optimiser, loss_fn, scaler)
                 main_train, kids_train = rss_gb()
