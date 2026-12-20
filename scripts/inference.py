@@ -10,6 +10,12 @@ from src import dataset, config
 
 def main():
     test_df = dataset.create_test_df()
+    if len(test_df) == 0:
+        # Public commit run: write valid empty submission so Kaggle proceeds to the hidden rerun
+        pd.DataFrame(columns=["id", "class", "predicted"]).to_csv(
+            "/kaggle/working/submission.csv", index=False
+        )
+        return
     test_loader = dataset.create_test_loader(test_df)
     model = torch.load(config.CHECKPOINT_PATH).to(config.DEVICE)
     model.eval()
