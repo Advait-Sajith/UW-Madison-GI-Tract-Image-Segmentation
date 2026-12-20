@@ -194,7 +194,7 @@ def get_dataloaders(
         num_workers=config.NUM_WORKERS,
         persistent_workers=config.NUM_WORKERS > 0,
         prefetch_factor=config.PREFETCH_FACTOR if config.NUM_WORKERS > 0 else None,
-        pin_memory=True,
+        pin_memory=False,
         drop_last=True,
         worker_init_fn=seed_worker,
         generator=g,
