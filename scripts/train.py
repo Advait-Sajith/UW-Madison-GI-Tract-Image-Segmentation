@@ -28,6 +28,11 @@ def login_wandb() -> None:
     else:
         wandb.login()
 
+def loader_only_test(train_loader, epochs=2):
+    for e in range(epochs):
+        for i, data in enumerate(train_loader):
+            if i % 50 == 0:
+                print(f"epoch {e} iter {i} main RSS: {rss_gb()[0]:.2f} GB")
 
 def initialise(
         model: nn.Module
@@ -82,6 +87,8 @@ def main() -> None:
                 model = nn.DataParallel(model)
             loss_fn, optimiser, scheduler, scaler = initialise(model)
             train_loader, val_loader = dataset.get_dataloaders(df, fold)
+            loader_only_test(train_loader)
+            return
             for epoch in tqdm(range(config.EPOCHS), desc="EPOCHS", leave=True):
                 train_loss = engine.train_one_epoch(model, train_loader, optimiser, loss_fn, scaler)
                 main_train, kids_train = rss_gb()
