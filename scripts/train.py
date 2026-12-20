@@ -50,25 +50,22 @@ def initialise(
     return loss_fn, optimiser, scheduler, scaler
 
 
-def step_test(model, train_loader, loss_fn, optimiser, scaler, stage, epochs=2):
+def split_test(model, train_loader, loss_fn, mode, epochs=2):
     model.train()
     for e in range(epochs):
         for i, data in enumerate(train_loader):
             images = data["images"].to(config.DEVICE, non_blocking=True)
             masks = data["masks"].to(config.DEVICE, non_blocking=True)
-            if stage >= 1:
-                optimiser.zero_grad(set_to_none=True)
-                with autocast(device_type=config.DEVICE.type, enabled=(config.DEVICE.type == "cuda")):
+            with torch.no_grad(), autocast(device_type=config.DEVICE.type, enabled=(config.DEVICE.type == "cuda")):
+                if mode == "model_only":
                     outputs = model(images)
-                    loss = loss_fn(outputs, masks)
-            if stage >= 2:
-                scaler.scale(loss).backward()
-                scaler.step(optimiser)
-                scaler.update()
-            if stage >= 1:
-                del outputs, loss
+                    del outputs
+                elif mode == "loss_only":
+                    fake = torch.randn_like(masks)
+                    loss = loss_fn(fake, masks)
+                    del loss, fake
             if i % 50 == 0:
-                print(f"stage {stage} epoch {e} iter {i} RSS: {rss_gb()[0]:.2f} GB")
+                print(f"{mode} epoch {e} iter {i} RSS: {rss_gb()[0]:.2f} GB")
 
 
 
@@ -105,9 +102,8 @@ def main() -> None:
                 model = nn.DataParallel(model)
             loss_fn, optimiser, scheduler, scaler = initialise(model)
             train_loader, val_loader = dataset.get_dataloaders(df, fold)
-            # step_test(model, train_loader, loss_fn, optimiser, scaler, stage=0)
-            # step_test(model, train_loader, loss_fn, optimiser, scaler, stage=1)
-            step_test(model, train_loader, loss_fn, optimiser, scaler, stage=2)
+            split_test(model, train_loader, loss_fn, mode="model_only")
+            split_test(model, train_loader, loss_fn, mode="loss_only")
             return
 
             for epoch in tqdm(range(config.EPOCHS), desc="EPOCHS", leave=True):
