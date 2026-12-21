@@ -38,7 +38,7 @@ def decode_rle(
 
 
 def encode_rle(
-        probs: np.ndarray,
+        probs: torch.Tensor,
         heights: list[int],
         widths: list[int]
 ) -> tuple[list[str], list[str], list[str]]:
