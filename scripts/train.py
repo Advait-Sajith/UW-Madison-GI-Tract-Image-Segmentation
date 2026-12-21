@@ -50,22 +50,18 @@ def initialise(
     return loss_fn, optimiser, scheduler, scaler
 
 
-def split_test(model, train_loader, loss_fn, mode, epochs=2):
-    model.train()
-    for e in range(epochs):
-        for i, data in enumerate(train_loader):
-            images = data["images"].to(config.DEVICE, non_blocking=True)
-            masks = data["masks"].to(config.DEVICE, non_blocking=True)
-            with torch.no_grad(), autocast(device_type=config.DEVICE.type, enabled=(config.DEVICE.type == "cuda")):
-                if mode == "model_only":
-                    outputs = model(images)
-                    del outputs
-                elif mode == "loss_only":
-                    fake = torch.randn_like(masks)
-                    loss = loss_fn(fake, masks)
-                    del loss, fake
-            if i % 50 == 0:
-                print(f"{mode} epoch {e} iter {i} RSS: {rss_gb()[0]:.2f} GB")
+import torch, torchvision
+
+def env_test(iters=300):
+    print(torch.__version__, torch.version.cuda, torch.backends.cudnn.version())
+    m = torchvision.models.efficientnet_b0().to(config.DEVICE).train()
+    x = torch.randn(128, 3, 320, 384, device=config.DEVICE)
+    for i in range(iters):
+        with torch.no_grad(), autocast(device_type="cuda"):
+            y = m(x)
+        del y
+        if i % 50 == 0:
+            print(f"torchvision iter {i} RSS: {rss_gb()[0]:.2f} GB")
 
 
 
@@ -102,8 +98,7 @@ def main() -> None:
                 model = nn.DataParallel(model)
             loss_fn, optimiser, scheduler, scaler = initialise(model)
             train_loader, val_loader = dataset.get_dataloaders(df, fold)
-            split_test(model, train_loader, loss_fn, mode="model_only")
-            split_test(model, train_loader, loss_fn, mode="loss_only")
+            env_test()
             return
 
             for epoch in tqdm(range(config.EPOCHS), desc="EPOCHS", leave=True):
