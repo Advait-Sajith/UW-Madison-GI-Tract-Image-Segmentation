@@ -28,7 +28,7 @@ def main():
             with autocast(device_type=config.DEVICE.type, enabled=(config.DEVICE.type == "cuda")):
                 logits = model(images)
 
-            outputs = (torch.sigmoid(logits.float())).cpu().numpy().astype(np.uint8)
+            outputs = logits.float()
             rle_large_bowel, rle_small_bowel, rle_stomach = dataset.encode_rle(outputs, heights, widths)
             assert test_loader.batch_size is not None
             for i in range(len(rle_large_bowel)):
