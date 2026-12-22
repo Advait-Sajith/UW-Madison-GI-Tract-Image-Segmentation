@@ -240,7 +240,7 @@ def get_dataloaders(
 
 
 def create_test_loader(test_df: pd.DataFrame) -> DataLoader:
-    test_dataset = UWDataset(test_df, config.TEST, to_cache=False, transforms=transforms.get_base_transforms(), test=True)
+    test_dataset = UWDataset(test_df, config.TEST, to_cache=False, transforms=transforms.get_base_transforms(include_mask=False), test=True)
     test_loader = DataLoader(
         dataset=test_dataset,
         batch_size=config.BATCH_SIZE,
