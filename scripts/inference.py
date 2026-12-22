@@ -6,18 +6,25 @@ from tqdm.auto import tqdm
 from torch.amp.autocast_mode import autocast
 
 from src import dataset, config
+from src.model import build_model
 
 
 def main():
     test_df = dataset.create_test_df()
     if len(test_df) == 0:
-        # Public commit run: write valid empty submission so Kaggle proceeds to the hidden rerun
         pd.DataFrame(columns=["id", "class", "predicted"]).to_csv(
             "/kaggle/working/submission.csv", index=False
         )
         return
+    
     test_loader = dataset.create_test_loader(test_df)
-    model = torch.load(config.CHECKPOINT_PATH).to(config.DEVICE)
+    model = build_model().to(config.DEVICE)
+    state_dict = torch.load(
+        config.CHECKPOINT_PATH,
+        map_location=config.DEVICE,
+        weights_only=True,
+    )
+    model.load_state_dict(state_dict)
     model.eval()
     rows: list[dict[str, str | int]] = []
     with torch.inference_mode():
