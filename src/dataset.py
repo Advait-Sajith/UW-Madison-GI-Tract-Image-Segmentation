@@ -54,7 +54,7 @@ def encode_rle(
                 align_corners=False,
             )
             mask = (probs_scaled > config.COMP_THRESHOLD).to(torch.uint8)
-            pixels = np.ravel(mask[channel])
+            pixels = np.ravel(mask[channel].cpu().numpy())
             pixels = np.pad(pixels, (1, 1), mode="constant", constant_values=0)
             runs = np.flatnonzero(pixels[:-1] != pixels[1:]) + 1
             runs[1::2] -= runs[::2]
