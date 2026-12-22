@@ -86,8 +86,8 @@ class UWDataset(Dataset):
     test: bool = False
     ) -> None:
         self.test = test
+        self.df = df.sort_values(["case", "day", "slice_num"]).reset_index(drop=True)
         if self.test == False:
-            self.df = df.sort_values(["case", "day", "slice_num"]).reset_index(drop=True)
             for col in ["large_bowel", "small_bowel", "stomach"]:
                 self.df[col] = self.df[col].fillna("")
 
