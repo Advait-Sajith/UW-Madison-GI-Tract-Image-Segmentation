@@ -36,6 +36,7 @@ def main():
                 logits = model(images)
 
             outputs = logits.float()
+            print(f"outputs shape {outputs.shape}")
             rle_large_bowel, rle_small_bowel, rle_stomach = dataset.encode_rle(outputs, heights, widths)
             assert test_loader.batch_size is not None
             for i in range(len(rle_large_bowel)):
