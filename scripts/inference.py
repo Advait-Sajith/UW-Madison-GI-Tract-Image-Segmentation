@@ -18,7 +18,7 @@ def main():
         return
     
     test_loader = dataset.create_test_loader(test_df)
-    model = build_model().to(config.DEVICE)
+    model = build_model(pretrained=False).to(config.DEVICE)
     state_dict = torch.load(
         config.CHECKPOINT_PATH,
         map_location=config.DEVICE,
