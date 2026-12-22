@@ -46,6 +46,7 @@ def encode_rle(
     rle_list: list[list[str]] = [[], [], []]
     for idx,prob in enumerate(probs):
         for channel in range(3):
+            prob = prob.unsqueeze(0)
             probs_scaled = F.interpolate(
                 prob,
                 size=(heights[idx], widths[idx]),
