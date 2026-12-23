@@ -44,17 +44,19 @@ def encode_rle(
 ) -> tuple[list[str], list[str], list[str]]:
     # masks stacked in the form of large_bowel, small_bowel, stomach 
     rle_list: list[list[str]] = [[], [], []]
-    for idx,prob in enumerate(probs):
+
+    for idx, prob in enumerate(probs):
+        # probs_scaled shape (1, 3, H, W)
+        probs_scaled = F.interpolate(
+            prob.unsqueeze(0),
+            size=(int(heights[idx]), int(widths[idx])),
+            mode="bilinear",
+            align_corners=False,
+        )
+        masks = (probs_scaled.squeeze(0) > config.COMP_THRESHOLD).to(torch.uint8).cpu().numpy()
+
         for channel in range(3):
-            prob = prob.unsqueeze(0)
-            probs_scaled = F.interpolate(
-                prob,
-                size=(heights[idx], widths[idx]),
-                mode="bilinear",
-                align_corners=False,
-            )
-            mask = (probs_scaled > config.COMP_THRESHOLD).to(torch.uint8)
-            pixels = np.ravel(mask[channel].cpu().numpy())
+            pixels = np.ravel(masks[channel])
             pixels = np.pad(pixels, (1, 1), mode="constant", constant_values=0)
             runs = np.flatnonzero(pixels[:-1] != pixels[1:]) + 1
             runs[1::2] -= runs[::2]
@@ -62,7 +64,8 @@ def encode_rle(
             rle_list[channel].append(rle)
 
     rle_large_list, rle_small_list, rle_stomach_list = rle_list
-    return rle_large_list, rle_small_list, rle_stomach_list 
+    return rle_large_list, rle_small_list, rle_stomach_list
+
 
 
 class UWDataset(Dataset):
