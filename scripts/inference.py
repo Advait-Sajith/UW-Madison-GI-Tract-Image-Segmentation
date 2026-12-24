@@ -28,36 +28,34 @@ def main():
     model.eval()
     rows: list[dict[str, str | int]] = []
     with torch.inference_mode():
-        for idx, data in enumerate(tqdm(test_loader, desc="INFERENCE")):
+        for data in tqdm(test_loader, desc="INFERENCE"):
             images = data["images"].to(config.DEVICE, non_blocking=True)
             heights = data["height"]
             widths = data["width"]
+            ids = data["id"]
             with autocast(device_type=config.DEVICE.type, enabled=(config.DEVICE.type == "cuda")):
                 logits = model(images)
 
             outputs = logits.float()
-            print(f"outputs shape {outputs.shape}")
             rle_large_bowel, rle_small_bowel, rle_stomach = dataset.encode_rle(outputs, heights, widths)
-            assert test_loader.batch_size is not None
             for i in range(len(rle_large_bowel)):
-                index = idx*test_loader.batch_size + i
                 rows.append(
                     {
-                        "id": test_df.iloc[index]["id"],
+                        "id": ids[i],
                         "class": "large_bowel",
                         "predicted": rle_large_bowel[i]
                     }
                 )
                 rows.append(
                     {
-                        "id": test_df.iloc[index]["id"],
+                        "id": ids[i],
                         "class": "small_bowel",
                         "predicted": rle_small_bowel[i]
                     }
                 )
                 rows.append(
                     {
-                        "id": test_df.iloc[index]["id"],
+                        "id": ids[i],
                         "class": "stomach",
                         "predicted": rle_stomach[i]
                     }
