@@ -71,6 +71,8 @@ def main() -> None:
     libc.mallopt(-3, 1 << 16)  # M_MMAP_THRESHOLD: fixed 64 KB, disables the dynamic raise
     libc.mallopt(-1, 1 << 17)  # M_TRIM_THRESHOLD
     libc.mallopt(-8, 2)        # M_ARENA_MAX
+    env_test()
+    return
     login_wandb()
     df = pd.read_csv(config.TRAIN_FOLDS)
     for fold in range(config.FOLDS):
@@ -98,8 +100,6 @@ def main() -> None:
                 model = nn.DataParallel(model)
             loss_fn, optimiser, scheduler, scaler = initialise(model)
             train_loader, val_loader = dataset.get_dataloaders(df, fold)
-            env_test()
-            return
 
             for epoch in tqdm(range(config.EPOCHS), desc="EPOCHS", leave=True):
                 train_loss = engine.train_one_epoch(model, train_loader, optimiser, loss_fn, scaler)
