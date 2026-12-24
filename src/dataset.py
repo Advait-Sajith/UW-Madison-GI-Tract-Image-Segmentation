@@ -44,7 +44,7 @@ def encode_rle(
 ) -> tuple[list[str], list[str], list[str]]:
     # masks stacked in the form of large_bowel, small_bowel, stomach 
     rle_list: list[list[str]] = [[], [], []]
-    probs = torch.sigmoid(logits) > config.COMP_THRESHOLD
+    probs = torch.sigmoid(logits)
 
     for idx, prob in enumerate(probs):
         # probs_scaled shape (1, 3, H, W)
