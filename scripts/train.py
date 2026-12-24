@@ -16,10 +16,8 @@ import gc
 
 import psutil
 
-def rss_gb() -> tuple[float, float]:
-    p = psutil.Process(os.getpid())
-    kids = sum(c.memory_info().rss for c in p.children(recursive=True))
-    return p.memory_info().rss / 1e9, kids / 1e9
+def rss_gb():
+    return psutil.Process(os.getpid()).memory_info().rss / 1e9
 
 def login_wandb() -> None:
     if config.IS_KAGGLE:
@@ -52,16 +50,40 @@ def initialise(
 
 import torch, torchvision
 
-def env_test(iters=300):
-    print(torch.__version__, torch.version.cuda, torch.backends.cudnn.version())
-    m = torchvision.models.efficientnet_b0().to(config.DEVICE).train()
-    x = torch.randn(128, 3, 320, 384, device=config.DEVICE)
+def cudnn_test(mode: str, iters: int = 300):
+    """
+    mode:
+      "baseline"      train mode + autocast + cudnn on (should reproduce the leak)
+      "cudnn_off"     torch.backends.cudnn.enabled = False
+      "no_autocast"   fp32, no autocast
+      "no_cache"      autocast(cache_enabled=False)
+      "eval"          model.eval() instead of train()
+      "lru1"          same as baseline, but with the env var above set before importing torch
+    """
+    print(mode, "| torch", torch.__version__, "| cuda", torch.version.cuda,
+          "| cudnn", torch.backends.cudnn.version(),
+          "| benchmark", torch.backends.cudnn.benchmark)
+
+    if mode == "cudnn_off":
+        torch.backends.cudnn.enabled = False
+
+    model = build_model().to(config.DEVICE)
+    model.eval() if mode == "eval" else model.train()
+
+    x = torch.randn(config.BATCH_SIZE, config.IN_CHANNELS,
+                    config.IMG_HEIGHT, config.IMG_WIDTH, device=config.DEVICE)
+
+    use_autocast = mode != "no_autocast"
+    cache = mode != "no_cache"
+
     for i in range(iters):
-        with torch.no_grad(), autocast(device_type="cuda"):
-            y = m(x)
+        with torch.no_grad(), autocast(device_type="cuda", enabled=use_autocast, cache_enabled=cache):
+            y = model(x)
         del y
         if i % 50 == 0:
-            print(f"torchvision iter {i} RSS: {rss_gb()[0]:.2f} GB")
+            torch.cuda.synchronize()
+            print(f"{mode} iter {i} RSS: {rss_gb():.2f} GB")
+
 
 
 
@@ -71,7 +93,7 @@ def main() -> None:
     libc.mallopt(-3, 1 << 16)  # M_MMAP_THRESHOLD: fixed 64 KB, disables the dynamic raise
     libc.mallopt(-1, 1 << 17)  # M_TRIM_THRESHOLD
     libc.mallopt(-8, 2)        # M_ARENA_MAX
-    env_test()
+    cudnn_test("baseline")
     return
     login_wandb()
     df = pd.read_csv(config.TRAIN_FOLDS)
