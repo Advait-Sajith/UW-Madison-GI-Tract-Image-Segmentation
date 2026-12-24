@@ -97,7 +97,7 @@ def main() -> None:
     libc.mallopt(-3, 1 << 16)  # M_MMAP_THRESHOLD: fixed 64 KB, disables the dynamic raise
     libc.mallopt(-1, 1 << 17)  # M_TRIM_THRESHOLD
     libc.mallopt(-8, 2)        # M_ARENA_MAX
-    input_test("cpu_fresh")
+    input_test("loader_once")
     return
     login_wandb()
     df = pd.read_csv(config.TRAIN_FOLDS)
