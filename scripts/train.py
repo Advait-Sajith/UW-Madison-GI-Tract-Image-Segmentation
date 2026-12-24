@@ -50,34 +50,38 @@ def initialise(
 
 import torch, torchvision
 
-def cudnn_test(mode: str, iters: int = 300):
+def input_test(mode: str, iters: int = 300):
     """
-    mode:
-      "baseline"      train mode + autocast + cudnn on (should reproduce the leak)
-      "cudnn_off"     torch.backends.cudnn.enabled = False
-      "no_autocast"   fp32, no autocast
-      "no_cache"      autocast(cache_enabled=False)
-      "eval"          model.eval() instead of train()
-      "lru1"          same as baseline, but with the env var above set before importing torch
+    gpu_fresh   : new randn created on the GPU every iteration
+    cpu_fresh   : new randn created on CPU every iteration, then .to(device)
+    loader_once : one real loader batch moved to GPU once, reused every iteration
+    loader_live : real loader batches (this should reproduce the leak)
     """
-    print(mode, "| torch", torch.__version__, "| cuda", torch.version.cuda,
-          "| cudnn", torch.backends.cudnn.version(),
-          "| benchmark", torch.backends.cudnn.benchmark)
+    model = build_model().to(config.DEVICE).train()
+    shape = (config.BATCH_SIZE, config.IN_CHANNELS, config.IMG_HEIGHT, config.IMG_WIDTH)
 
-    if mode == "cudnn_off":
-        torch.backends.cudnn.enabled = False
-
-    model = build_model().to(config.DEVICE)
-    model.eval() if mode == "eval" else model.train()
-
-    x = torch.randn(config.BATCH_SIZE, config.IN_CHANNELS,
-                    config.IMG_HEIGHT, config.IMG_WIDTH, device=config.DEVICE)
-
-    use_autocast = mode != "no_autocast"
-    cache = mode != "no_cache"
+    if mode.startswith("loader"):
+        df = pd.read_csv(config.TRAIN_FOLDS)
+        train_loader, _ = dataset.get_dataloaders(df, 0)
+        it = iter(train_loader)
+        if mode == "loader_once":
+            fixed = next(it)["images"].to(config.DEVICE)
 
     for i in range(iters):
-        with torch.no_grad(), autocast(device_type="cuda", enabled=use_autocast, cache_enabled=cache):
+        if mode == "gpu_fresh":
+            x = torch.randn(*shape, device=config.DEVICE)
+        elif mode == "cpu_fresh":
+            x = torch.randn(*shape).to(config.DEVICE, non_blocking=True)
+        elif mode == "loader_once":
+            x = fixed
+        else:  # loader_live
+            try:
+                batch = next(it)
+            except StopIteration:
+                it = iter(train_loader); batch = next(it)
+            x = batch["images"].to(config.DEVICE, non_blocking=True)
+
+        with torch.no_grad(), autocast(device_type="cuda"):
             y = model(x)
         del y
         if i % 50 == 0:
@@ -93,7 +97,7 @@ def main() -> None:
     libc.mallopt(-3, 1 << 16)  # M_MMAP_THRESHOLD: fixed 64 KB, disables the dynamic raise
     libc.mallopt(-1, 1 << 17)  # M_TRIM_THRESHOLD
     libc.mallopt(-8, 2)        # M_ARENA_MAX
-    cudnn_test("baseline")
+    input_test("gpu_fresh")
     return
     login_wandb()
     df = pd.read_csv(config.TRAIN_FOLDS)
