@@ -38,12 +38,13 @@ def decode_rle(
 
 
 def encode_rle(
-        probs: torch.Tensor,
+        logits: torch.Tensor,
         heights: list[int],
         widths: list[int]
 ) -> tuple[list[str], list[str], list[str]]:
     # masks stacked in the form of large_bowel, small_bowel, stomach 
     rle_list: list[list[str]] = [[], [], []]
+    probs = torch.sigmoid(logits) > config.COMP_THRESHOLD
 
     for idx, prob in enumerate(probs):
         # probs_scaled shape (1, 3, H, W)
@@ -113,6 +114,7 @@ class UWDataset(Dataset):
         self.height = self.df["height"].to_numpy(dtype=np.uint32)
         self.width = self.df["width"].to_numpy(dtype=np.uint32)
         self.length = len(self.df)
+        self.ids = self.df["id"].to_numpy(dtype="U")
 
         if to_cache == True:
             self.cache = torch.empty(
@@ -167,7 +169,7 @@ class UWDataset(Dataset):
         return np.stack(slices, axis=0)
 
 
-    def __getitem__(self, idx: int) -> dict[str, torch.Tensor | int]:
+    def __getitem__(self, idx: int) -> dict[str, torch.Tensor | int | str]:
         img_stack = self.load25d(idx)
 
         height = self.height[idx]
@@ -203,7 +205,8 @@ class UWDataset(Dataset):
             return {
                 "images": torch.as_tensor(data["images"]),
                 "height": int(height),
-                "width": int(width)
+                "width": int(width),
+                "id": str(self.ids[idx])
             }
 
 
