@@ -1,6 +1,5 @@
 import pandas as pd
 import torch
-import numpy as np
 
 from tqdm.auto import tqdm
 from torch.amp.autocast_mode import autocast
@@ -10,11 +9,13 @@ from src.model import build_model
 
 
 def main():
+    sample = pd.read_csv(config.TEST.parent / "sample_submission.csv")
+    out_path = "/kaggle/working/submission.csv" if config.IS_KAGGLE else "submission.csv"
     test_df = dataset.create_test_df()
+    
     if len(test_df) == 0:
-        pd.DataFrame(columns=["id", "class", "predicted"]).to_csv(
-            "/kaggle/working/submission.csv", index=False
-        )
+        assert len(sample) == 0, "sample_submission has rows but no test images were found"
+        sample.to_csv(out_path, index=False)
         return
     
     test_loader = dataset.create_test_loader(test_df)
@@ -60,8 +61,13 @@ def main():
                         "predicted": rle_stomach[i]
                     }
                 )
-        sub_df = pd.DataFrame(rows)
-        sub_df.to_csv("submission.csv", index=False)
+        pred_df = pd.DataFrame(rows)
+        sub_df = sample[["id", "class"]].merge(
+            pred_df, on=["id", "class"], how="left", validate="one_to_one"
+        )
+        missing = sub_df["predicted"].isna().sum()
+        assert missing == 0, f"{missing} rows have no prediction"
+        sub_df.to_csv(out_path, index=False)
 
 
 if __name__ == "__main__":
