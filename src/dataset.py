@@ -11,6 +11,7 @@ from typing import Callable
 from torch.utils.data import DataLoader
 from concurrent.futures import ThreadPoolExecutor
 from tqdm.auto import tqdm
+from monai.transforms.compose import Compose
 
 from src import config
 from src import transforms
@@ -212,14 +213,19 @@ class UWDataset(Dataset):
 
 def get_dataloaders(
         df: pd.DataFrame,
-        fold: int
+        fold: int,
+        train_transform: Compose = transforms.get_base_transforms(),
+        val_transform: Compose = transforms.get_base_transforms()
 ) -> tuple[DataLoader, DataLoader]:
     train_df = df[df["fold"] != fold]
     val_df = df[df["fold"] == fold]
-    train_dataset = UWDataset(train_df, config.TRAIN, to_cache=True, transforms=transforms.get_base_transforms())
-    val_dataset = UWDataset(val_df, config.TRAIN, to_cache=False, transforms=transforms.get_base_transforms())
+
+    train_dataset = UWDataset(train_df, config.TRAIN, to_cache=True, transforms=train_transform)
+    val_dataset = UWDataset(val_df, config.TRAIN, to_cache=False, transforms=val_transform)
+    
     g = torch.Generator()
     g.manual_seed(config.SEED)
+
     train_loader = DataLoader(
         dataset=train_dataset,
         batch_size=config.BATCH_SIZE,
@@ -232,6 +238,7 @@ def get_dataloaders(
         worker_init_fn=seed_worker,
         generator=g,
     )
+
     val_loader = DataLoader(
         dataset=val_dataset,
         batch_size=config.BATCH_SIZE,
@@ -292,6 +299,3 @@ def create_test_df() -> pd.DataFrame:
         .sort_values(["case", "day", "slice_num"])
         .reset_index(drop=True)
     )
-
-
-
