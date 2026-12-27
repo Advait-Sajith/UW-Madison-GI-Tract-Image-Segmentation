@@ -2,10 +2,10 @@ import torch
 import torch.nn as nn
 import pandas as pd
 import wandb
-import os
 
 from tqdm.auto import tqdm
 from torch.amp.grad_scaler import GradScaler
+from torch.utils.data import DataLoader
 
 from src import metrics, config, engine, dataset
 from src.model import build_model
@@ -17,7 +17,6 @@ def login_wandb() -> None:
         wandb.login(key=api_key)
     else:
         wandb.login()
-
 
 def initialise(
         model: nn.Module
@@ -40,16 +39,22 @@ def initialise(
     return loss_fn, optimiser, scheduler, scaler
 
 
-def main() -> None:
+def main(
+        ablation: bool = False,
+        ablation_train_loader: DataLoader | None = None,
+        ablation_val_loader: DataLoader | None = None,
+        ablation_aug: str = "NULL",
+        group_name: str = "baseline"
+) -> None:
     login_wandb()
     df = pd.read_csv(config.TRAIN_FOLDS)
     for fold in range(config.FOLDS):
-        ckpt_path = config.CHECKPOINT_PATH / f"best_fold_{fold}.pth"
+        ckpt_path = config.CHECKPOINT_PATH / f"best_fold_{fold}_ablation{ablation_aug}.pth"
         best_score = 0.0
         run = wandb.init(
             project="uw-madison-gi-tract",
-            name=f"fold-{fold}-{config.BACKBONE}",
-            group="baseline",
+            name=f"fold-{fold}-{config.BACKBONE}-{ablation_aug}",
+            group=group_name,
             job_type="train",
             config={
                 "fold": fold,
@@ -60,6 +65,7 @@ def main() -> None:
                 "weight_decay": config.WEIGHT_DECAY,
                 "eta_min": config.ETA_MIN,
                 "img_size": f"HEIGHTxWIDTH : {config.IMG_HEIGHT}x{config.IMG_WIDTH}",
+                "ablation_augmentation": ablation_aug,
             },
         )
         try:
@@ -67,19 +73,26 @@ def main() -> None:
             if torch.cuda.device_count() > 1:
                 model = nn.DataParallel(model)
             loss_fn, optimiser, scheduler, scaler = initialise(model)
-            train_loader, val_loader = dataset.get_dataloaders(df, fold)
+            if ablation == False:
+                train_loader, val_loader = dataset.get_dataloaders(df, fold)
+            else:
+                train_loader, val_loader = ablation_train_loader, ablation_val_loader
+
             for epoch in tqdm(range(config.EPOCHS), desc="EPOCHS", leave=True):
+                assert train_loader is not None and val_loader is not None, "Missing ablation loaders"
                 train_loss = engine.train_one_epoch(model, train_loader, optimiser, loss_fn, scaler)
                 comp_score, val_loss  = engine.val_one_epoch(model, val_loader, loss_fn)
+
                 wandb.log(
                     {
-                    "epoch": epoch + 1,
-                    "train_loss": train_loss,
-                    "val_loss": val_loss,
-                    "comp_score": comp_score,
-                    "lr": scheduler.get_last_lr()[0],
+                        "epoch": epoch + 1,
+                        "train_loss": train_loss,
+                        "val_loss": val_loss,
+                        "comp_score": comp_score,
+                        "lr": scheduler.get_last_lr()[0],
                     }
-                ) 
+                )
+
                 scheduler.step()
                 if comp_score > best_score:
                     best_score = comp_score
@@ -90,6 +103,7 @@ def main() -> None:
                 run.summary["best_comp_score"] = best_score
         finally:
             wandb.finish()
+            del train_loader, val_loader
 
 if __name__ == "__main__":
     main()
