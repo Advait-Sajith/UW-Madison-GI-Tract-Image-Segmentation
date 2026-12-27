@@ -1,10 +1,38 @@
 from monai.transforms.compose import Compose
-from monai.transforms.intensity.dictionary import ScaleIntensityRanged
-from monai.transforms.spatial.dictionary import Resized
+from monai.transforms.intensity.dictionary import (
+    RandAdjustContrastd,
+    RandGaussianNoised,
+    ScaleIntensityRanged
+)
 from monai.transforms.utility.dictionary import ToTensord
+from monai.transforms.spatial.dictionary import (
+    RandFlipd,
+    RandRotated,
+)
 
-from src import config
-from src.CV2resized import CV2resized
+AUG_REGISTRY = {
+    "baseline": {},
+    "hflip": {"train": RandFlipd(keys=["images", "masks"], prob=0.5, spatial_axis=1)},
+    "vflip": {"train": RandFlipd(keys=["images", "masks"], prob=0.5, spatial_axis=0)},
+    "rotate": {"train": RandRotated(
+        keys=["images", "masks"],
+        range_x=0.26,  # ~15 degrees
+        prob=0.5,
+        mode=("bilinear", "nearest"),
+    )},
+    "contrast": {"train": RandAdjustContrastd(keys=["images"], prob=0.5, gamma=(0.8, 1.2))},
+    "noise": {"train": RandGaussianNoised(keys=["images"], prob=0.5, std=0.05)},
+}
+
+
+def get_ablation_transforms(aug: str = "baseline") -> tuple[Compose, bool]:
+    if aug not in AUG_REGISTRY:
+        raise ValueError(f"{aug} not an acceptable augmentation")
+
+    ops = list(get_base_transforms(include_mask=True).transforms)
+    ops[-1:-1] = AUG_REGISTRY[aug].values()
+    return (Compose(ops), "val" in AUG_REGISTRY[aug].keys())
+
 
 def get_base_transforms(
     clip_min: float = 0.0,
@@ -25,9 +53,7 @@ def get_base_transforms(
                 b_max=1.0,
                 clip=True,
             ),
-            # CV2resized(),
             ToTensord(keys=keys, track_meta=False),
         ]
     )
-
 
