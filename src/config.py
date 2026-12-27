@@ -1,7 +1,5 @@
-import os
 import argparse
 import torch
-import wandb
 
 from pathlib import Path
 
@@ -47,11 +45,12 @@ if IS_KAGGLE:
     TRAIN = Path("/kaggle/input/competitions/uw-madison-gi-tract-image-segmentation/train")
     TEST = Path("/kaggle/input/competitions/uw-madison-gi-tract-image-segmentation/test")
     TRAIN_FOLDS = Path("/kaggle/input/datasets/advaitsajith1/uw-madison-train-folds/train_folds.csv")
-    CHECKPOINT_PATH = Path("/kaggle/input/models/advaitsajith1/baseline-fold0/pytorch/default/2/best_fold_0.pth")
+    CHECKPOINT_PATH = Path("/kaggle/working/checkpoint")
 else:
     TRAIN, TRAIN_FOLDS, CHECKPOINT_PATH, TEST = get_paths() 
 
 
+CHECKPOINT_PATH.mkdir(parents=True, exist_ok=True)  
 DATA_DIR = TRAIN.parent
 IMG_HEIGHT = 320
 IMG_WIDTH = 384
