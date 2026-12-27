@@ -11,7 +11,7 @@ from monai.transforms.spatial.dictionary import (
 )
 
 AUG_REGISTRY = {
-    "baseline": {},
+    # "baseline": {},
     "hflip": {"train": RandFlipd(keys=["images", "masks"], prob=0.5, spatial_axis=1)},
     "vflip": {"train": RandFlipd(keys=["images", "masks"], prob=0.5, spatial_axis=0)},
     "rotate": {"train": RandRotated(
