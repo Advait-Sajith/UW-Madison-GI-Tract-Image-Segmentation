@@ -22,7 +22,7 @@ def train_one_epoch(
 ) -> float:
     model.train()
     total_loss = 0.0
-    for data in tqdm(train_loader, leave=False):
+    for data in tqdm(train_loader):
         optimiser.zero_grad(set_to_none=True)
         images = data["images"].to(config.DEVICE, non_blocking=True)
         masks = data["masks"].to(config.DEVICE, non_blocking=True)
@@ -54,7 +54,7 @@ def val_one_epoch(
     end_idx = unique_bounds[:, 1]
 
     with torch.inference_mode():
-        for data in tqdm(val_loader, leave=False):
+        for data in tqdm(val_loader):
             images = data["images"].to(config.DEVICE, non_blocking=True)
             masks = data["masks"].to(config.DEVICE, non_blocking=True)
             with autocast(device_type=config.DEVICE.type, enabled=(config.DEVICE.type == "cuda")):
