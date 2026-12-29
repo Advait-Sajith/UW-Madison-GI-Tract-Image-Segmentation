@@ -1,4 +1,5 @@
 import pandas as pd 
+import gc
 
 from monai.utils.misc import set_determinism
 
@@ -21,6 +22,8 @@ def main():
             ablation_aug=aug,
             group_name="ablation"
             )
+        del train_loader, val_loader
+        gc.collect()
 
 
 if __name__ == "__main__":
