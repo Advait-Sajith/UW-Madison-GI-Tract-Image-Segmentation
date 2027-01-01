@@ -9,6 +9,7 @@ from monai.transforms.spatial.dictionary import (
     RandFlipd,
     RandRotated,
 )
+from src.CLAHEd import CLAHEd
 
 AUG_REGISTRY = {
     "baseline": {},
@@ -22,6 +23,7 @@ AUG_REGISTRY = {
     )},
     "contrast": {"train": RandAdjustContrastd(keys=["images"], prob=0.5, gamma=(0.8, 1.2))},
     "noise": {"train": RandGaussianNoised(keys=["images"], prob=0.5, std=0.05)},
+    "clahe": {"both": CLAHEd(keys=["images"], clipLimit=2.0, tileGridSize=(8, 8))},
 }
 
 
@@ -31,7 +33,7 @@ def get_ablation_transforms(aug: str = "baseline") -> tuple[Compose, bool]:
 
     ops = list(get_base_transforms(include_mask=True).transforms)
     ops[-1:-1] = AUG_REGISTRY[aug].values()
-    return (Compose(ops), "val" in AUG_REGISTRY[aug].keys())
+    return (Compose(ops), "both" in AUG_REGISTRY[aug].keys())
 
 
 def get_base_transforms(
