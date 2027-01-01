@@ -1,19 +1,88 @@
 import torch
 import numpy as np
+import torch.nn as nn
 
-from monai.losses.dice import DiceCELoss
+from monai.losses.dice import DiceLoss, DiceCELoss
+from monai.losses.focal_loss import FocalLoss
+from monai.losses.tversky import TverskyLoss
 from scipy.spatial.distance import directed_hausdorff
 from scipy.ndimage import binary_erosion
+from typing import Any
 
 from src import config
 
-def get_loss_fn() -> DiceCELoss:
-    return DiceCELoss(
-        include_background=True,  
-        to_onehot_y=False,        
-        sigmoid=True,             
-        batch=True,               
-    )
+
+class CombinedLoss(nn.Module):
+    def __init__(self, loss_dict: dict[str, Any]):
+        super().__init__()
+        self.loss_dict = loss_dict
+
+    def forward(
+            self,
+            logits: torch.Tensor,
+            masks: torch.Tensor
+    ) -> torch.Tensor:
+        masks = masks.float()
+        total_loss = logits.new_zeros(())
+        for loss_fn in self.loss_dict.values():
+            total_loss = total_loss + loss_fn(logits, masks)
+        return total_loss
+
+
+
+LOSS_REGISTRY = {
+    "dice": DiceLoss(
+        sigmoid=True,
+        batch=True
+    ),
+
+    "tversky": TverskyLoss(
+        sigmoid=True,
+        batch=True,
+        alpha=0.3,
+        beta=0.7
+    ),
+
+    "dice_ce": DiceCELoss(
+        sigmoid=True,
+        batch=True
+    ),
+
+    "dice_bce": CombinedLoss({
+        "dice": DiceLoss(sigmoid=True, batch=True),
+        "bce": nn.BCEWithLogitsLoss()
+    }),
+
+    "dice_focal": CombinedLoss({
+        "dice": DiceLoss(sigmoid=True, batch=True),
+        "focal": FocalLoss(gamma=2.0)
+    }),
+
+    "tversky_bce": CombinedLoss({
+        "tversky": TverskyLoss(
+            sigmoid=True,
+            batch=True,
+            alpha=0.3,
+            beta=0.7
+        ),
+        "bce": nn.BCEWithLogitsLoss()
+    }),
+
+    "tversky_focal": CombinedLoss({
+        "tversky": TverskyLoss(
+            sigmoid=True,
+            batch=True,
+            alpha=0.3,
+            beta=0.7
+        ),
+        "focal": FocalLoss(gamma=2.0)
+    }),
+}
+
+
+def get_loss_fn(loss_ablation: str="dice_ce") -> nn.Module:
+    return LOSS_REGISTRY[loss_ablation]
+
 
 def get_dice(ground_truths: torch.Tensor, outputs: torch.Tensor) -> float:
     # ground_truths, outputs: (D, 3, H, W)
@@ -75,9 +144,9 @@ def get_hausdorff(ground_truths: torch.Tensor, outputs: torch.Tensor) -> float:
     return float(np.asarray(distances).mean())
 
 
-def get_comp_score(ground_truths: torch.Tensor, outputs: torch.Tensor) -> float:
+def get_comp_score(ground_truths: torch.Tensor, outputs: torch.Tensor) -> tuple[float, float, float]:
     # ground_truths of the shape (D, 3, H, W)
     # outputs of the shape (D, 3, H, W)
     dice_score = get_dice(ground_truths, outputs)
     hd = get_hausdorff(ground_truths, outputs)
-    return 0.4*dice_score + 0.6*(1.0 - hd)
+    return 0.4*dice_score + 0.6*(1.0 - hd), dice_score, hd
