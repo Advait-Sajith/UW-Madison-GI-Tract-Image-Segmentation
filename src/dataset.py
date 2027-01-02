@@ -123,7 +123,7 @@ class UWDataset(Dataset):
                 config.IMG_HEIGHT,
                 config.IMG_WIDTH,
                 dtype = torch.uint16,
-            ).share_memory_()
+            )
             with ThreadPoolExecutor(max_workers=16) as executor:
                 list(
                     tqdm(
